@@ -1,6 +1,6 @@
 {
   "name": "escritor-de-libros",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "type": "module",
   "description": "Taller editorial de 10 capítulos con extensión según su contenido con OpenRouter y el manual de Moris Polanco.",

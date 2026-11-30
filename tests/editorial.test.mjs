@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chapterBlocks, KDP_STYLE_SECTION, KDP_MARKER, isKdpNonfiction,
+import { chapterBlocks, KDP_STYLE_SECTION, KDP_MARKER, KDP_LAYOUT_MARKER, isKdpNonfiction,
   refreshBundledManual, generationManual, BUNDLED_MANUAL_NAME, sectionCount } from '../public/js/editorial.mjs';
 import { newProject, importProject, projectJSON, countWords, editorialFlags,
   adjustmentWindow, joinReplacement, initializeChapters, isComplete } from '../public/js/domain.mjs';
@@ -19,12 +19,65 @@ function project() {
   initializeChapters(p); return p;
 }
 
-test('el manual ampliado incluye las seis pautas KDP y mantiene la numeración consecutiva', async () => {
+test('el manual adjunto conserva sus secciones y el apartado de edición KDP con sus siete subapartados', async () => {
   const manual = await readFile(new URL('../public/manual-estilo.md', import.meta.url), 'utf8');
-  assert.ok(manual.includes(KDP_STYLE_SECTION));
+  assert.match(manual, /^## 6\. Norma panhispánica/m);
+  assert.match(manual, /^## 7\. Ortotipografía/m);
+  assert.match(manual, /^## 8\. Evitar calcos/m);
+  assert.ok(manual.toLocaleUpperCase('es').includes(KDP_LAYOUT_MARKER));
+  assert.ok(!manual.includes(KDP_STYLE_SECTION));
   const sections = [...manual.matchAll(/^## (\d+)\./gm)].map(match => Number(match[1]));
   assert.deepEqual(sections, Array.from({ length: 11 }, (_, i) => i + 1));
+  assert.deepEqual([...manual.matchAll(/^### 11\.(\d+) /gm)].map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7]);
   assert.match(manual, /\*\*Versión:\*\* 1\.5/);
+});
+
+test('la opción KDP incluye o retira íntegramente el nuevo apartado sin alterar el manual del proyecto', async () => {
+  const manual = await readFile(new URL('../public/manual-estilo.md', import.meta.url), 'utf8');
+  const p = project(); p.manual = manual;
+  for (const enabled of [true, false]) {
+    p.applyKdp = enabled;
+    for (const action of ['plan', 'draft', 'review', 'remember', 'prologue', 'prologue_adjust', 'bibliography']) {
+      const input = validatePayload({ action, project: { ...p, toc: p.chapters.map(c => c.title) },
+        detail: {chapterIndex:0, blockIndex:0, chapterText:section(1), block:section(1), target:90} });
+      const system = buildMessages(input)[0].content;
+      assert.equal(system.toLocaleUpperCase('es').includes(KDP_LAYOUT_MARKER), enabled);
+      assert.equal(system.includes('https://kdp.amazon.com/'), enabled);
+      assert.ok(!system.includes(KDP_MARKER));
+      assert.ok(system.includes('## 6. Norma panhispánica'));
+      assert.ok(system.includes('## 10. Criterios personales pendientes de definir'));
+      assert.ok(system.includes('## Instrucción base para asistentes de IA'));
+      assert.ok(system.includes('## Apéndice · Nota sobre el corpus medido'));
+      assert.match(system, /no hay un mínimo, un máximo ni un objetivo editorial de palabras/);
+      if (enabled) {
+        assert.ok(system.includes('### 11.7 Comprobación antes de entregar un archivo para KDP'));
+        assert.match(system, /No inventes biografías, ISBN/);
+        assert.match(system, /No afirmes haber verificado las páginas de Amazon/);
+      } else assert.ok(!/^### 11\./mu.test(system));
+    }
+    assert.equal(p.manual, manual);
+  }
+  p.genre = 'Novela'; p.applyKdp = true;
+  assert.ok(!buildMessages({action:'plan',project:{...p,toc:p.chapters.map(c => c.title)},detail:{}})[0].content.toLocaleUpperCase('es').includes(KDP_LAYOUT_MARKER));
+});
+
+test('actualiza la variante anterior v1.5 una sola vez conservando el manuscrito y las preferencias', async () => {
+  const manual = await readFile(new URL('../public/manual-estilo.md', import.meta.url), 'utf8');
+  const p = project(), accepted = p.chapters;
+  p.chapters[0].text = section(1); p.chapters[0].memory = 'Continuidad conservada.';
+  p.chapters[0].description = 'Descripción conservada.'; p.chapterDescriptions[0] = p.chapters[0].description;
+  p.prologue.text = 'Prólogo conservado.'; p.bibliography.text = 'Bibliografía conservada.'; p.applyKdp = false;
+  const before = JSON.stringify([p.chapters,p.prologue,p.bibliography,p.chapterDescriptions,p.applyKdp]);
+  p.manualName = 'Manual de Moris Polanco · v1.5 (KDP)';
+  p.manual = '# Manual de estilo para la escritura de textos en español\n\n' + KDP_STYLE_SECTION;
+  assert.equal(refreshBundledManual(p, manual), true);
+  assert.equal(p.manual, manual); assert.equal(p.manualName, BUNDLED_MANUAL_NAME);
+  assert.equal(p.chapters, accepted);
+  assert.equal(JSON.stringify([p.chapters,p.prologue,p.bibliography,p.chapterDescriptions,p.applyKdp]), before);
+  assert.equal(refreshBundledManual(p, manual), false);
+  p.manualName = 'Manual personalizado'; p.manual = '# Manual de estilo para la escritura de textos en español\nVoz editada por el autor.';
+  const custom = p.manual;
+  assert.equal(refreshBundledManual(p, manual), false); assert.equal(p.manual, custom);
 });
 
 test('reportaje aplica las pautas de no ficción y mantiene su atribución de fuentes en todas las operaciones', () => {

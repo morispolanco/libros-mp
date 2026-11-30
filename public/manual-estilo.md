@@ -1,8 +1,6 @@
 # Manual de estilo para la escritura de textos en español (guía de autor · Moris Polanco)
 
 **Versión:** 1.5 (orientado a la composición y redacción diaria, integrando la norma RAE/ASALE, el repertorio de falsos cognados y la huella estilística medida de Moris Polanco).  
-**Ampliación v1.5:** pautas editoriales para no ficción en KDP aportadas por el autor.
-
 **Fuentes integradas:**
 
 - *La IA escribe, tú corriges: guía práctica de ortografía, estilo y redacción profesional en español* (Moris Polanco, Editorial Arjé, 2026).
@@ -88,15 +86,7 @@ Estas pautas sintetizan las constantes medidas en 321 341 palabras del autor. Si
   - *Metáforas gastadas y simetría mecánica:* evita «un tapiz de», «desbloquear el potencial», «un viaje de transformación» y «navegar la complejidad». Si hay dos razones, da dos; si hay cuatro, da cuatro; no fuerces series de tres ni párrafos de longitud clónica.
   - *Palabras comodín:* sustituye *mejorar, optimizar, gestionar, impactar, temas, aspectos, factores* y el abuso de *a nivel de* o *a través de* por verbos y sustantivos concretos.
 
-## 6. OPTIMIZACIÓN EDITORIAL PARA NO FICCIÓN EN KINDLE DIRECT PUBLISHING (KDP)
-- Muestra gratuita (Capítulo 1): entra directamente en el problema o la tesis desde el primer párrafo, sin preámbulos genéricos ni elogios al propio libro. Declara alcance y no-alcance al inicio.
-- Legibilidad en pantalla: mantén párrafos equilibrados (entre 60 y 110 palabras) y evita muros de texto de más de 140 palabras. Inserta un subtítulo de tercer nivel (###) informativo y en capitalización española cada 500 a 650 palabras.
-- Progresión sin repeticiones: cada capítulo desarrolla una sola tesis central y da por sentado lo ya demostrado en capítulos anteriores; prohíbe redefinir el tema del libro al comienzo de cada capítulo.
-- Profundidad y credibilidad: incluye en cada capítulo al menos una distinción conceptual clara («no X, sino Y»), un ejemplo concreto (rotulado explícitamente como hipótesis si es imaginado) y una objeción o límite práctico antes del cierre.
-- Formato compatible con Kindle: evita tablas anchas (máximo 2 o 3 columnas) y usa listas solo cuando aporten claridad real con un patrón sintáctico uniforme.
-- Cierre con impulso: concluye cada capítulo reformulando la tesis o la decisión práctica (sin moralejas genéricas) y deja tendida de forma natural la cuestión del capítulo siguiente.
-
-## 7. Norma panhispánica al escribir (RAE y ASALE)
+## 6. Norma panhispánica al escribir (RAE y ASALE)
 
 ### Puntuación
 
@@ -113,7 +103,7 @@ Estas pautas sintetizan las constantes medidas en 321 341 palabras del autor. Si
 - **«Porque», «por qué», «porqué» y «por que»:** *porque* (conjunción causal); *por qué* (interrogativa o exclamativa directa o indirecta, sin anteponer artículo: «no sé por qué», no «el por qué»); *porqué* (sustantivo: «el porqué / los porqués»); *por que* (preposición + relativo *el cual* o régimen verbal como «apostar por que»).
 - **Extranjerismos:** si están adaptados en el DLE, escríbelos en redonda con las reglas generales de acentuación (*máster, clic, bit*); si son crudos, en cursiva y sin tilde añadida (*software, hardware*).
 
-## 8. Ortotipografía de escritorio (RAE y ASALE)
+## 7. Ortotipografía de escritorio (RAE y ASALE)
 
 | Elemento | Cómo escribirlo |
 | :--- | :--- |
@@ -127,7 +117,7 @@ Estas pautas sintetizan las constantes medidas en 321 341 palabras del autor. Si
 | **Decimales y monedas** | Mantén un solo separador decimal (punto o coma) en todo el documento. En América puedes anteponer el símbolo sin espacio («$50», «Q50»); en España, posponerlo con espacio («50 €»). Códigos ISO siempre con espacio («USD 45», «63 EUR»). No escribas «US$» ni «USD $178» |
 | **Listas** | Elige un patrón (oraciones completas con punto, o fragmentos breves con el mismo cierre) y mantenlo en toda la lista |
 
-## 9. Evitar calcos del inglés y falsos cognados al redactar
+## 8. Evitar calcos del inglés y falsos cognados al redactar
 
 No toda palabra emparentada con el inglés es un error. Al escribir, aplica esta regla rápida:
 
@@ -259,7 +249,7 @@ Basado en el *Diccionario de falsos cognados inglés-castellano* (Luisa Fernanda
 | *terminate* (a contract) | terminar (un contrato) | rescindir, resolver, extinguir un contrato | Contratos |
 | *utility* | utilidad | servicio público (agua, luz, gas) | Economía y servicios |
 
-## 10. Disciplina de fuentes y comprobación antes de firmar
+## 9. Disciplina de fuentes y comprobación antes de firmar
 
 Antes de dar por terminado un texto, aplica cinco comprobaciones personales:
 
@@ -269,7 +259,7 @@ Antes de dar por terminado un texto, aplica cinco comprobaciones personales:
 4. **Honradez en primera persona:** toda anécdota o experiencia que cuentes como propia tiene que haber ocurrido; si usas un caso ilustrativo, preséntalo explícitamente como hipótesis.
 5. **Lectura en voz alta:** lee al menos los dos primeros párrafos y los dos últimos en voz alta. Donde tropieces, hay un problema de ritmo, calco o lógica.
 
-## 11. Criterios personales pendientes de definir
+## 10. Criterios personales pendientes de definir
 
 Para cerrar la versión definitiva de esta guía personal, quedan abiertas siete definiciones del autor:
 
@@ -280,6 +270,90 @@ Para cerrar la versión definitiva de esta guía personal, quedan abiertas siete
 5. **Cierre conceptual (E-02):** decidir si los cierres con «En conclusión:» / «En resumen:» siguen vigentes o pertenecen solo a las columnas de 2004-2008.
 6. **Comillas en fragmentos en inglés (P-04):** definir si se mantienen las angulares («») al mezclar citas en inglés.
 7. **Nuevos registros por medir:** incorporar muestras del discurso de ingreso en la Academia Guatemalteca de la Lengua (2022), divulgación reciente y correo profesional.
+
+## 11. Edición y maquetación de libros de no ficción para KDP
+
+Esta sección une tres cosas que no se mezclan: lo que Amazon exige (verificado en su ayuda oficial), lo que recomienda el autor para que el libro se vea y se lea bien, y las reglas del español de este manual. Cuando hay diferencia, manda en este orden: el requisito oficial, la regla de este manual y, al final, la recomendación editorial. Las páginas de ayuda de KDP cambian: antes de entregar, vuelve a abrirlas y anota la fecha de la comprobación.
+
+### 11.1 Requisitos oficiales de KDP (verificados el 30 de noviembre de 2026)
+
+Cada requisito indica a qué formato se aplica. Si una cifra no está verificada para un formato, no se extiende a otro.
+
+**Tapa blanda**
+- Tamaño: el más común en EE. UU. es 6" × 9". Los formatos de más de 6,12" de ancho o 9" de alto son «tamaño grande» y se imprimen a otro coste. El mínimo de páginas es 24, pero el máximo depende del tamaño y del papel (por ejemplo, 828 para varios tamaños en tinta negra y papel blanco, y menos en papel crema). Fuente: https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6
+- Márgenes (página citada, tabla por número de páginas): mínimo de 0,25" arriba, abajo y por fuera sin sangrado; 0,375" por fuera con sangrado. Medianil mínimo: 0,375" de 24 a 150 páginas, 0,5" de 151 a 300, 0,625" de 301 a 500, 0,75" de 501 a 700 y 0,875" de 701 a 828. Misma fuente.
+- Archivo del interior: sin sangrado se acepta PDF, DOC, DOCX, RTF, HTML o TXT; con sangrado, solo PDF. Fuente: https://kdp.amazon.com/en_US/help/topic/G202145060
+- Fuentes incrustadas en interior y cubierta; cuerpo mínimo de 7 puntos. Fuentes: https://kdp.amazon.com/en_US/help/topic/G201834260 y https://kdp.amazon.com/en_US/help/topic/G202145450
+- Cubierta: frente, lomo y contraportada en una sola página del archivo. Con menos de 79 páginas no se admite texto en el lomo (G201834260).
+- ISBN: se puede usar el gratuito de KDP o uno propio; el gratuito solo existe para tapa blanda y tapa dura. Fuente: https://kdp.amazon.com/en_US/help/topic/GTJ8LBXL6Z4WV5QX
+
+**Tapa dura**
+- Tapa dura tipo «case laminate», sin sobrecubierta. Cinco tamaños disponibles y un mínimo y máximo de 75 a 550 páginas. Los requisitos de tamaño y de páginas son distintos de los de la tapa blanda: un mismo interior sirve para ambas solo si cumple los dos. Fuente: https://kdp.amazon.com/en_US/help/topic/GAVW3FZZAKA2KY3B
+- Interior: KDP recomienda PDF y remite a las guías de la tapa blanda para formatear (https://kdp.amazon.com/en_US/help/topic/GYB32MZNQSNZM2CP). Los formatos de archivo y los márgenes de la tapa dura no se verificaron por separado: se consultan en la ayuda antes de preparar ese formato.
+- ISBN: cada formato impreso necesita el suyo; una tapa dura de un libro que ya existe en tapa blanda exige un ISBN distinto. Fuentes: https://kdp.amazon.com/en_US/help/topic/G201834170 y la página de tapa dura citada.
+
+**Ebook**
+- Formatos de manuscrito: DOC/DOCX, KPF y EPUB; KDP recomienda revisar el resultado con Kindle Previewer. Fuente: https://kdp.amazon.com/en_US/help/topic/G200634390
+- Portada: dimensiones ideales de 2 560 píxeles de alto por 1 600 de ancho (mínimo de 1 000 por 625), proporción ideal de 1,6:1 (alto/ancho) y perfil RGB. La ayuda cita 72 dpi y recomienda al menos 300 ppi. Fuentes: https://kdp.amazon.com/en_US/help/topic/G200645690 y https://kdp.amazon.com/en_US/help/topic/G6GTK3T3NUHKLEFX
+- ISBN: opcional. No se necesita uno para publicar el ebook (G201834170).
+
+**Ficha del libro (todos los formatos)**
+- Palabras clave: hasta siete, a nivel de título; KDP recomienda frases de dos o tres palabras y evitar las vagas o genéricas. Fuentes: https://kdp.amazon.com/en_US/help/topic/G201743260 y https://kdp.amazon.com/en_US/help/topic/G201097560
+- Descripción: límite de 4 000 caracteres; admite HTML básico (salto de línea, párrafo, negrita, énfasis, cursiva, subrayado, encabezados de tres tamaños, listas numeradas y con viñetas). Fuente: https://kdp.amazon.com/en_US/help/topic/G201189630
+- Categorías: la ayuda oficial indica elegir categorías precisas y relevantes, y dice que tardan hasta 72 horas en mostrarse; no encontré en ella un tope numérico. La cifra de tres categorías que citó el autor queda sin confirmar: se comprueba en la pantalla de KDP al cargar el libro (https://kdp.amazon.com/en_US/help/topic/G200652170).
+
+### 11.2 Estructura editorial recomendada (preferencia del autor)
+
+1. **Preliminares:** portadilla con solo el título (página impar), reverso en blanco, portada interior con título, subtítulo, autor y sello si lo hay; página de créditos con ©, año, edición y, si procede, ISBN y diseño; dedicatoria o epígrafe opcionales; índice; prólogo o introducción en página impar.
+2. **Cuerpo:** partes (si la obra es extensa) y capítulos. En impreso, cada capítulo abre en página impar o, para ahorrar páginas, en página nueva con una caída uniforme de 5 a 7 cm.
+3. **Finales:** conclusión o epílogo, anexos y glosarios, notas finales (si no hay notas al pie), bibliografía o fuentes consultadas y «Acerca del autor». Este último apartado solo lleva datos del autor que él mismo haya confirmado: no se inventan biografías.
+4. **ISBN:** se decide formato por formato (11.1): opcional en ebook; propio de cada formato impreso; el gratuito de KDP solo existe para tapa blanda y tapa dura.
+
+### 11.3 Maquetación de la edición impresa (preferencia del autor; las cifras de márgenes del autor se refieren a tapa blanda)
+
+- **Tamaños habituales para no ficción:** 5,5" × 8,5" (ensayo y divulgación), 6" × 9" (el más usado), 5" × 8" (guías breves); 7" × 10" u 8,5" × 11" para cuadernos de trabajo o tablas anchas.
+- **Márgenes:** por encima del mínimo oficial. Exteriores de 0,65" a 0,85". Medianil recomendado: 0,75" de 24 a 150 páginas, 0,85" de 151 a 300, 0,95" de 301 a 500 y 1,05" de 501 a 700. Los mínimos oficiales están en 11.1; estas cifras recomendadas son preferencia del autor.
+- **Tipografía:** serifa clásica y legible (Garamond, Palatino, Georgia, Caslon, Minion Pro o Times). Cuerpo de 10,5 a 11,5 pt (Garamond, 11,5 o 12). Interlineado de 1,2 a 1,35. Texto justificado y con partición silábica en español.
+- **Párrafos:** en ensayo, sangría de primera línea de 0,4 a 0,5 cm, sin espacio entre párrafos y sin sangría en el primer párrafo tras un título. En manuales y libros prácticos se admite el estilo sin sangría y con espacio posterior de 6 a 8 pt.
+- **Encabezados y folios:** sin ellos en páginas en blanco, portadilla, portada interior, créditos y primera página de cada capítulo. En páginas pares, el autor o el título del libro; en impares, el título del capítulo.
+- **Papel:** crema para ensayo de lectura continua; blanco si hay tablas, gráficos o fotografías.
+- **Cubierta impresa:** PDF único calculado con la plantilla oficial de KDP según tamaño, papel y número exacto de páginas; el código de barras ocupa el recuadro inferior derecho de la contraportada, que debe quedar libre.
+- **Sangrado:** si hay imágenes o fondos hasta el borde, se añade 0,125" arriba, abajo y por fuera.
+
+### 11.4 Edición digital (preferencia del autor, por comprobar con Kindle Previewer)
+
+- Texto fluido: sin saltos de línea ni espacios manuales para alinear; estilos de párrafo y títulos, y salto de página solo al final de cada capítulo.
+- No fuerces tipografías ni colores del cuerpo: así funcionan el modo oscuro y la tinta electrónica.
+- La tabla de contenido nace de los estilos de título y se enlaza, de modo que aparezca en el menú del dispositivo y en la página de índice.
+- Notas al pie enlazadas con la función nativa del editor; en un Kindle moderno suelen verse como ventana emergente.
+- Tablas sencillas en formato nativo; si tienen muchas columnas, conviértelas en lista o, como último recurso, en imagen de al menos 300 dpi. Imágenes centradas, en línea con el texto, en JPEG o PNG en RGB.
+
+### 11.5 Ficha de venta
+
+- Título y subtítulo idénticos a los de la portada (preferencia).
+- Descripción con las etiquetas HTML admitidas (11.1) para ordenar beneficios, público y puntos clave; máximo de 4 000 caracteres (requisito).
+- Hasta siete palabras clave (requisito), formuladas como frases de dos o tres palabras según la búsqueda real del lector y sin repetir lo que ya dice el título (la frase corta y la búsqueda real son recomendación de KDP y del autor).
+- Categorías: precisas y relevantes (recomendación de KDP). El número de categorías se confirma en la pantalla de KDP antes de cargar; mientras no se confirme, no se afirma un tope.
+
+### 11.6 Español de un libro editado para KDP
+
+Se aplican las secciones 6, 7 y 8, con estos puntos de control:
+
+- **Títulos en formato de oración:** «Capítulo 3. La arquitectura de la decisión en entornos inciertos», nunca en *Title Case*. Se mantiene el límite de tres niveles de títulos (capítulos, secciones y subsecciones).
+- **Comillas y rayas:** angulares como primer nivel; raya larga para incisos, pegada al texto interior; nada de guion corto ni signo menos para esto.
+- **Llamadas de nota:** antes del punto, también en citas indirectas (sección 7).
+- **Calcos de edición y de plataforma:** revisa el repertorio de la sección 8 en los textos de la ficha, la descripción y la portada. Respeta lo que ya fija esa sección sobre usos regionales y falsos cognados, y evita los anglicismos de plataforma que tengan equivalente español claro.
+- **Escaneabilidad:** alterna párrafos expositivos con listas, recuadros de resumen y citas destacadas solo en no ficción práctica o divulgativa; en ensayo continuo, prosa corrida.
+- **Tono:** la ficha de venta y el texto de contraportada siguen la voz del autor (sección 3): afirma hechos comprobables, sin promesas de resultado ni elogios propios.
+
+### 11.7 Comprobación antes de entregar un archivo para KDP
+
+1. Releer las páginas oficiales de 11.1 para el formato que se entrega y anotar la fecha.
+2. Comprobar en el archivo final: tamaño, número de páginas, márgenes y fuentes incrustadas, según las cifras del formato (tapa blanda o tapa dura).
+3. Para impresión: cubierta calculada con la plantilla de KDP. Para ebook: portada de 2 560 × 1 600 y prueba en Kindle Previewer.
+4. Verificar que cada número del índice coincide con el folio impreso de la página donde empieza esa parte o ese capítulo. Si los preliminares llevan otra numeración (por ejemplo, romana), el índice sigue el folio impreso, no la posición física en el PDF. Si no hay folio visible en esa página, se cuenta según la secuencia impresa y se anota.
+5. Decidir el ISBN por formato (11.1).
+6. Distinguir ante el autor qué es requisito de Amazon y qué es preferencia editorial.
 
 ## Instrucción base para asistentes de IA
 
