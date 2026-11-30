@@ -11,7 +11,7 @@ export async function streamCompletion(payload, { apiKey, signal, onToken = () =
   function process(line) {
     if (!line.trim()) return;
     let event;
-    try { event = JSON.parse(line); } catch { throw new Error('La conexión devolvió datos incompletos. Reanude para repetir el bloque.'); }
+    try { event = JSON.parse(line); } catch { throw new Error('La conexión devolvió datos incompletos. Reanude para repetir la sección.'); }
     if (event.type === 'error') throw new Error(event.message || 'La generación se interrumpió.');
     if (event.type === 'token' && typeof event.text === 'string') { text += event.text; onToken(text); }
     if (event.type === 'usage') onUsage(event.usage);
@@ -28,7 +28,7 @@ export async function streamCompletion(payload, { apiKey, signal, onToken = () =
       if (done) break;
     }
     if (buffer.trim()) process(buffer);
-    if (!confirmed || !text.trim()) throw new Error('La transmisión no terminó correctamente. El bloque incompleto no se guardó.');
+    if (!confirmed || !text.trim()) throw new Error('La transmisión no terminó correctamente. La sección incompleta no se guardó.');
     return text;
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }

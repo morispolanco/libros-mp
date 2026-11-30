@@ -1,6 +1,8 @@
+import { BUNDLED_MANUAL_NAME, chapterBlocks, SECTIONS_PER_CHAPTER, MAX_SECTIONS, sectionCount } from './editorial.mjs';
+
 export const CHAPTERS = 10;
 export const WORDS = 2500;
-export const BLOCKS = 4;
+export const BLOCKS = SECTIONS_PER_CHAPTER;
 export const BLOCK_WORDS = WORDS / BLOCKS;
 export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 export const STORAGE_KEY = 'arje.escritor.v1';
@@ -28,10 +30,10 @@ export function newProject(manual = '') {
   return {
     schemaVersion: 1, id: globalThis.crypto.randomUUID(),
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    title: '', description: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 3,
+    title: '', subtitle: '', description: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 3,
     genre: 'Ensayo humanístico', audience: 'Público general interesado en el tema',
     variety: 'Español general, con sensibilidad al uso de Guatemala', treatment: 'Nosotros inclusivo',
-    instructions: '', sources: '', opening: '', manual, manualName: 'Manual de Moris Polanco · v1.4',
+    instructions: '', sources: '', opening: '', manual, manualName: BUNDLED_MANUAL_NAME,
     editorialReview: true, plan: '', chapters: [],
     stats: { requests: 0, promptTokens: 0, completionTokens: 0, cost: 0, costReports: 0 }
   };
@@ -56,7 +58,7 @@ export function initializeChapters(project) {
 }
 
 export function isComplete(chapter) {
-  return chapter.stage === 'complete' && countWords(chapter.text) === WORDS;
+  return chapter.stage === 'complete' && countWords(chapter.text) === WORDS && sectionCount(chapter.text) <= MAX_SECTIONS;
 }
 export function totalWords(project) { return project.chapters.reduce((sum, c) => sum + countWords(c.text), 0); }
 export function completeCount(project) { return project.chapters.filter(isComplete).length; }
@@ -65,9 +67,28 @@ export function draftText(chapter) { return chapter.blocks.map(b => b.reviewed ?
 
 // Una operación solo sustituye una cola completa. Nunca se corta prosa para
 // forzar la extensión ni se rellenan palabras por medios mecánicos.
-export function adjustmentWindow(text, target = WORDS) {
+export function adjustmentWindow(text, target = WORDS, { kdp = false } = {}) {
+  text = cleanText(text);
   const current = countWords(text);
   const delta = target - current;
+  if (kdp) {
+    const blocks = chapterBlocks(text);
+    const lastHeading = blocks.findLastIndex(block => block.type === 'heading');
+    const body = blocks.slice(lastHeading + 1).filter(block => block.type === 'paragraph');
+    if (body.length) {
+      let start = body.at(-1).start;
+      const lastTarget = countWords(body.at(-1).text) + delta;
+      if (lastTarget < 60 || lastTarget > 110) {
+        let removed = 0;
+        const required = Math.max(220, current - target + 180);
+        for (let i = body.length - 1; i >= 0 && removed < required; i--) {
+          removed += countWords(body[i].text); start = body[i].start;
+        }
+      }
+      const prefix = text.slice(0, start).trimEnd();
+      return { prefix, tail: text.slice(start).trim(), target: target - countWords(prefix), mode: 'paragraphs' };
+    }
+  }
   const sentences = [...text.matchAll(/[^.!?…]+[.!?…]+[»”"')\]]*(?:\s+|$)/gu)];
   const last = sentences.at(-1);
   if (Math.abs(delta) <= 35 && last && last.index + last[0].length >= text.trimEnd().length) {
@@ -90,7 +111,7 @@ export function joinReplacement(window, replacement) {
   return [window.prefix, cleanText(replacement)].filter(Boolean).join(window.mode === 'sentence' ? ' ' : '\n\n');
 }
 
-export function editorialFlags(text) {
+export function editorialFlags(text, { kdp = false, finished = false } = {}) {
   const rules = [
     [/\ba mi juicio\b/iu, '«A mi juicio»: fórmula excluida por el manual.'],
     [/\ben mi humilde opinión\b/iu, '«En mi humilde opinión»: fórmula excluida.'],
@@ -101,7 +122,30 @@ export function editorialFlags(text) {
     [/\d%/u, 'Debe haber un espacio antes de %.'],
     [/\[verificar (?:fuente|dato|cita)[^\]]*\]/iu, 'Hay fuentes o datos pendientes de comprobación.']
   ];
-  return rules.filter(([rule]) => rule.test(text)).map(([, message]) => message);
+  const flags = rules.filter(([rule]) => rule.test(text)).map(([, message]) => message);
+  if (sectionCount(text) > MAX_SECTIONS) flags.push('El capítulo supera el máximo de cinco secciones internas.');
+  if (kdp && text.trim()) {
+    const blocks = chapterBlocks(text);
+    const paragraphs = blocks.filter(block => block.type === 'paragraph' && !/^(?:[-*•]|\d+[.)])\s/u.test(block.text));
+    const long = paragraphs.filter(block => countWords(block.text) > 140).length;
+    if (long) flags.push(`KDP: ${long} párrafo(s) superan las 140 palabras.`);
+    if (finished) {
+      const unbalanced = paragraphs.filter(block => { const n = countWords(block.text); return n < 60 || (n > 110 && n <= 140); }).length;
+      if (unbalanced) flags.push(`KDP: ${unbalanced} párrafo(s) están fuera del intervalo orientativo de 60 a 110 palabras.`);
+      let distance = 0, headings = 0, irregular = false;
+      for (const block of blocks) {
+        if (block.type === 'heading') {
+          if (!(headings === 0 && distance === 0) && (distance < 500 || distance > 650)) irregular = true;
+          headings++;
+          distance = countWords(block.text);
+        } else distance += countWords(block.text);
+      }
+      if ((!headings && distance > 650) || (headings && (irregular || distance > 650))) {
+        flags.push('KDP: revise los subtítulos ###; deben separar tramos de 500 a 650 palabras.');
+      }
+    }
+  }
+  return flags;
 }
 
 function string(value, max, name) {
@@ -121,6 +165,7 @@ export function importProject(raw) {
     p[key] = string(raw[key], max, key);
   }
   p.description = string(raw.description ?? '', 10000, 'descripción');
+  p.subtitle = string(raw.subtitle ?? '', 400, 'subtítulo');
   // Actualizar una sola vez el modelo predeterminado de versiones anteriores.
   // Las elecciones que se guarden a partir de esta versión se conservan.
   if (raw.modelDefaultsVersion !== 3 && ['qwen/qwen3.8-27b', 'z-ai/glm-5.3-flash'].includes(p.model)) p.model = DEFAULT_MODEL;
@@ -129,13 +174,14 @@ export function importProject(raw) {
   if (!Array.isArray(raw.chapters) || ![0, CHAPTERS].includes(raw.chapters.length)) throw new Error('El proyecto debe tener cero o diez capítulos.');
   p.chapters = raw.chapters.map((c, i) => {
     if (!c || c.index !== i || !['draft', 'review', 'adjust', 'remember', 'complete'].includes(c.stage)) throw new Error('Estado de capítulo inválido.');
-    if (!Array.isArray(c.blocks) || c.blocks.length > 8) throw new Error('Bloques de capítulo inválidos.');
+    if (!Array.isArray(c.blocks) || c.blocks.length > MAX_SECTIONS) throw new Error('Secciones de capítulo inválidas.');
     const blocks = c.blocks.map(b => ({ draft: string(b.draft, 24000, 'borrador'),
       ...(typeof b.reviewed === 'string' ? { reviewed: string(b.reviewed, 24000, 'revisión') } : {}) }));
     const text = string(c.text, 80000, 'capítulo');
     const memory = string(c.memory, 3000, 'memoria');
     if (!Number.isInteger(c.reviewIndex) || c.reviewIndex < 0 || c.reviewIndex > blocks.length) throw new Error('Índice de revisión inválido.');
     if (c.stage === 'complete' && (countWords(text) !== WORDS || !memory.trim())) throw new Error('Un capítulo completo debe tener 2500 palabras y una memoria de continuidad.');
+    if (c.stage === 'complete' && sectionCount(text) > MAX_SECTIONS) throw new Error('Un capítulo completo no puede superar cinco secciones internas.');
     return { index: i, title: string(c.title, 240, 'título de capítulo'), stage: c.stage, blocks,
       reviewIndex: c.reviewIndex, text, memory, adjustmentAttempts: 0, edited: c.edited === true,
       pendingExpansion: string(c.pendingExpansion ?? '', 24000, 'ampliación pendiente') };
@@ -158,3 +204,4 @@ export function projectJSON(project) {
   // Lista cerrada; una clave de API nunca forma parte del proyecto.
   return JSON.stringify(importProject(project), null, 2);
 }
+

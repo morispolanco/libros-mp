@@ -1,6 +1,8 @@
 # Manual de estilo para la escritura de textos en español (guía de autor · Moris Polanco)
 
-**Versión:** 1.4 (orientado a la composición y redacción diaria, integrando la norma RAE/ASALE, el repertorio de falsos cognados y la huella estilística medida de Moris Polanco).  
+**Versión:** 1.5 (orientado a la composición y redacción diaria, integrando la norma RAE/ASALE, el repertorio de falsos cognados y la huella estilística medida de Moris Polanco).  
+**Ampliación v1.5:** pautas editoriales para no ficción en KDP aportadas por el autor.
+
 **Fuentes integradas:**
 
 - *La IA escribe, tú corriges: guía práctica de ortografía, estilo y redacción profesional en español* (Moris Polanco, Editorial Arjé, 2026).
@@ -86,7 +88,15 @@ Estas pautas sintetizan las constantes medidas en 321 341 palabras del autor. Si
   - *Metáforas gastadas y simetría mecánica:* evita «un tapiz de», «desbloquear el potencial», «un viaje de transformación» y «navegar la complejidad». Si hay dos razones, da dos; si hay cuatro, da cuatro; no fuerces series de tres ni párrafos de longitud clónica.
   - *Palabras comodín:* sustituye *mejorar, optimizar, gestionar, impactar, temas, aspectos, factores* y el abuso de *a nivel de* o *a través de* por verbos y sustantivos concretos.
 
-## 6. Norma panhispánica al escribir (RAE y ASALE)
+## 6. OPTIMIZACIÓN EDITORIAL PARA NO FICCIÓN EN KINDLE DIRECT PUBLISHING (KDP)
+- Muestra gratuita (Capítulo 1): entra directamente en el problema o la tesis desde el primer párrafo, sin preámbulos genéricos ni elogios al propio libro. Declara alcance y no-alcance al inicio.
+- Legibilidad en pantalla: mantén párrafos equilibrados (entre 60 y 110 palabras) y evita muros de texto de más de 140 palabras. Inserta un subtítulo de tercer nivel (###) informativo y en capitalización española cada 500 a 650 palabras.
+- Progresión sin repeticiones: cada capítulo desarrolla una sola tesis central y da por sentado lo ya demostrado en capítulos anteriores; prohíbe redefinir el tema del libro al comienzo de cada capítulo.
+- Profundidad y credibilidad: incluye en cada capítulo al menos una distinción conceptual clara («no X, sino Y»), un ejemplo concreto (rotulado explícitamente como hipótesis si es imaginado) y una objeción o límite práctico antes del cierre.
+- Formato compatible con Kindle: evita tablas anchas (máximo 2 o 3 columnas) y usa listas solo cuando aporten claridad real con un patrón sintáctico uniforme.
+- Cierre con impulso: concluye cada capítulo reformulando la tesis o la decisión práctica (sin moralejas genéricas) y deja tendida de forma natural la cuestión del capítulo siguiente.
+
+## 7. Norma panhispánica al escribir (RAE y ASALE)
 
 ### Puntuación
 
@@ -103,7 +113,7 @@ Estas pautas sintetizan las constantes medidas en 321 341 palabras del autor. Si
 - **«Porque», «por qué», «porqué» y «por que»:** *porque* (conjunción causal); *por qué* (interrogativa o exclamativa directa o indirecta, sin anteponer artículo: «no sé por qué», no «el por qué»); *porqué* (sustantivo: «el porqué / los porqués»); *por que* (preposición + relativo *el cual* o régimen verbal como «apostar por que»).
 - **Extranjerismos:** si están adaptados en el DLE, escríbelos en redonda con las reglas generales de acentuación (*máster, clic, bit*); si son crudos, en cursiva y sin tilde añadida (*software, hardware*).
 
-## 7. Ortotipografía de escritorio (RAE y ASALE)
+## 8. Ortotipografía de escritorio (RAE y ASALE)
 
 | Elemento | Cómo escribirlo |
 | :--- | :--- |
@@ -117,7 +127,7 @@ Estas pautas sintetizan las constantes medidas en 321 341 palabras del autor. Si
 | **Decimales y monedas** | Mantén un solo separador decimal (punto o coma) en todo el documento. En América puedes anteponer el símbolo sin espacio («$50», «Q50»); en España, posponerlo con espacio («50 €»). Códigos ISO siempre con espacio («USD 45», «63 EUR»). No escribas «US$» ni «USD $178» |
 | **Listas** | Elige un patrón (oraciones completas con punto, o fragmentos breves con el mismo cierre) y mantenlo en toda la lista |
 
-## 8. Evitar calcos del inglés y falsos cognados al redactar
+## 9. Evitar calcos del inglés y falsos cognados al redactar
 
 No toda palabra emparentada con el inglés es un error. Al escribir, aplica esta regla rápida:
 
@@ -249,7 +259,7 @@ Basado en el *Diccionario de falsos cognados inglés-castellano* (Luisa Fernanda
 | *terminate* (a contract) | terminar (un contrato) | rescindir, resolver, extinguir un contrato | Contratos |
 | *utility* | utilidad | servicio público (agua, luz, gas) | Economía y servicios |
 
-## 9. Disciplina de fuentes y comprobación antes de firmar
+## 10. Disciplina de fuentes y comprobación antes de firmar
 
 Antes de dar por terminado un texto, aplica cinco comprobaciones personales:
 
@@ -259,7 +269,7 @@ Antes de dar por terminado un texto, aplica cinco comprobaciones personales:
 4. **Honradez en primera persona:** toda anécdota o experiencia que cuentes como propia tiene que haber ocurrido; si usas un caso ilustrativo, preséntalo explícitamente como hipótesis.
 5. **Lectura en voz alta:** lee al menos los dos primeros párrafos y los dos últimos en voz alta. Donde tropieces, hay un problema de ritmo, calco o lógica.
 
-## 10. Criterios personales pendientes de definir
+## 11. Criterios personales pendientes de definir
 
 Para cerrar la versión definitiva de esta guía personal, quedan abiertas siete definiciones del autor:
 

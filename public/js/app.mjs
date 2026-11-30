@@ -3,9 +3,10 @@ import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS, WORDS,
 import { runBook } from './engine.mjs';
 import { streamCompletion } from './transport.mjs';
 import { slug, plainBook, createDocx, downloadFile } from './exports.mjs';
+import { BUNDLED_MANUAL_NAME, chapterBlocks, isKdpNonfiction, sectionCount, refreshBundledManual } from './editorial.mjs';
 
 const $ = id => document.getElementById(id);
-const formFields = { title: 'book-title', description: 'book-description', author: 'book-author', tocText: 'book-toc', genre: 'book-genre',
+const formFields = { title: 'book-title', subtitle: 'book-subtitle', description: 'book-description', author: 'book-author', tocText: 'book-toc', genre: 'book-genre',
   audience: 'book-audience', variety: 'book-variety', treatment: 'book-treatment', instructions: 'book-instructions',
   sources: 'book-sources', opening: 'book-opening' };
 let project = newProject(), defaultManual = '', apiKey = '', validatedKey = '', validatedModel = '';
@@ -53,6 +54,8 @@ function renderMeta() {
   const toc = parseToc(project.tocText), done = completeCount(project), words = totalWords(project);
   $('breadcrumb-title').textContent = project.title.trim() || 'Nuevo libro';
   $('cover-title').textContent = project.title.trim() || 'El comienzo de una idea';
+  $('cover-subtitle').textContent = project.subtitle.trim();
+  $('cover-subtitle').hidden = !project.subtitle.trim();
   $('cover-author').textContent = project.author.trim() || 'Un libro por escribir';
   $('toc-count').textContent = `${toc.length} de 10`;
   $('toc-count').classList.toggle('valid', toc.length === 10);
@@ -117,18 +120,19 @@ function renderReader() {
   $('reader-count').textContent = `${number(countWords(editing ? $('chapter-editor').value : c.text))} / 2500`;
   $('reader-count').classList.toggle('valid', countWords(c.text) === WORDS);
   $('reader-stage').textContent = stageNames[c.stage] + (c.edited ? ' · con edición manual' : '');
+  $('reader-sections').textContent = `${sectionCount(c.text)} secciones internas · máximo 5`;
   $('edit-chapter').hidden = editing; $('edit-chapter').disabled = running || !c.text;
   $('save-chapter').hidden = !editing; $('cancel-edit').hidden = !editing;
   $('chapter-editor').hidden = !editing; $('reader-content').hidden = editing;
   if (!editing) {
     const fragment = document.createDocumentFragment();
-    for (const paragraph of (c.text || 'El texto aparecerá cuando se acepte el primer bloque del capítulo.').split(/\n\s*\n/)) {
-      const p = document.createElement('p'); p.textContent = paragraph;
+    for (const block of chapterBlocks(c.text || 'El texto aparecerá cuando se acepte la primera sección del capítulo.')) {
+      const p = document.createElement(block.type === 'heading' ? 'h3' : 'p'); p.textContent = block.text;
       if (!c.text) p.className = 'placeholder'; fragment.append(p);
     }
     $('reader-content').replaceChildren(fragment);
   }
-  const flags = editorialFlags(c.text);
+  const flags = editorialFlags(c.text, { kdp: isKdpNonfiction(project.genre), finished: ['remember', 'complete'].includes(c.stage) });
   $('editorial-flags').hidden = !flags.length;
   $('flags-list').replaceChildren(...flags.map(flag => { const li = document.createElement('li'); li.textContent = flag; return li; }));
 }
@@ -206,7 +210,7 @@ function useConnection() {
 
 async function executeBook() {
   running = true; activityError = false; controller = new AbortController(); editing = false;
-  $('activity-note').textContent = 'Mantenga esta pestaña abierta. Los bloques aceptados se guardan; el que esté en curso se repetirá si lo interrumpe.';
+  $('activity-note').textContent = 'Mantenga esta pestaña abierta. Las secciones aceptadas se guardan; la que esté en curso se repetirá si lo interrumpe.';
   const onToken = text => {
     liveText = text;
     if (!liveFrame) liveFrame = setTimeout(() => { $('live-text').textContent = liveText; liveFrame = null; }, 120);
@@ -232,7 +236,7 @@ async function executeBook() {
   } catch (error) {
     if (controller.signal.aborted) {
       activityLabel = 'La escritura está en pausa.';
-      $('activity-note').textContent = 'Se conservaron los bloques terminados. Al reanudar, se repetirá la operación que estaba en curso.';
+      $('activity-note').textContent = 'Se conservaron las secciones terminadas. Al reanudar, se repetirá la operación que estaba en curso.';
     } else {
       activityError = true; activityLabel = 'La escritura necesita atención.';
       $('activity-note').textContent = error.message; toast(error.message, true);
@@ -323,8 +327,8 @@ $('manual-file').addEventListener('change', async () => {
 });
 $('restore-manual').addEventListener('click', () => {
   if (locked() || !defaultManual) return;
-  if (project.manual !== defaultManual && !confirm('¿Sustituir el manual personalizado por el original de Moris Polanco?')) return;
-  project.manual = defaultManual; project.manualName = 'Manual de Moris Polanco · v1.4'; hydrateForm(); persist(); renderAll();
+  if (project.manual !== defaultManual && !confirm('¿Sustituir el manual personalizado por el manual base de Moris Polanco con las pautas KDP?')) return;
+  project.manual = defaultManual; project.manualName = BUNDLED_MANUAL_NAME; hydrateForm(); persist(); renderAll();
 });
 $('backup-project').addEventListener('click', () => {
   try { downloadFile(`${slug(project.title)}-proyecto.json`, projectJSON(project), 'application/json;charset=utf-8'); }
@@ -338,8 +342,8 @@ $('project-file').addEventListener('change', async () => {
     if (file.size > 3000000) throw new Error('El archivo de proyecto supera los 3 MB.');
     const imported = importProject(JSON.parse(await file.text()));
     if ((project.title || project.chapters.length) && !confirm('¿Sustituir el proyecto abierto por este archivo? Conserve antes una copia del actual.')) return;
-    clearTimeout(persistTimer); project = imported; selectedChapter = 0; editing = false; activityLabel = ''; activityError = false;
-    hydrateForm(); persist(); renderAll(); setTab(project.chapters.length ? 'manuscript' : 'project'); toast('Proyecto recuperado. Puede continuar desde su último bloque guardado.');
+    clearTimeout(persistTimer); project = imported; refreshBundledManual(project, defaultManual); selectedChapter = 0; editing = false; activityLabel = ''; activityError = false;
+    hydrateForm(); persist(); renderAll(); setTab(project.chapters.length ? 'manuscript' : 'project'); toast('Proyecto recuperado. Puede continuar desde su última sección guardada.');
   } catch (error) { toast(`No se pudo abrir el proyecto: ${error.message}`, true); }
 });
 for (const [id, extension, format] of [['export-docx', 'docx'], ['export-md', 'md', true], ['export-txt', 'txt', false]]) {
@@ -358,7 +362,7 @@ window.addEventListener('beforeunload', e => {
 // Otra pestaña puede recuperar la última versión, pero nunca pisa una edición.
 window.addEventListener('storage', e => {
   if (e.key !== STORAGE_KEY || !e.newValue || running || editing) return;
-  try { project = importProject(JSON.parse(e.newValue)); hydrateForm(); renderAll(); }
+  try { project = importProject(JSON.parse(e.newValue)); if (refreshBundledManual(project, defaultManual)) persist(); hydrateForm(); renderAll(); }
   catch { /* Mantener el proyecto local si la otra pestaña aún está escribiendo. */ }
 });
 
@@ -368,5 +372,5 @@ try {
 hydrateForm(); renderAll();
 try {
   const r = await fetch('/manual-estilo.md'); if (!r.ok) throw new Error(); defaultManual = await r.text();
-  if (!project.manual) { project.manual = defaultManual; hydrateForm(); persist(); renderAll(); }
+  if (refreshBundledManual(project, defaultManual)) { hydrateForm(); persist(); renderAll(); }
 } catch { if (!project.manual) toast('No se pudo cargar el manual. Puede importarlo en la sección Manual de estilo.', true); }

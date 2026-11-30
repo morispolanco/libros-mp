@@ -1,4 +1,5 @@
 import { HttpError } from './http.mjs';
+import { MAX_SECTIONS } from '../public/js/editorial.mjs';
 
 function text(value, min, max, name) {
   if (typeof value !== 'string' || value.trim().length < min || value.length > max) throw new HttpError(400, `Campo inválido: ${name}.`);
@@ -13,6 +14,7 @@ export function validatePayload(raw) {
   if (!/^[\w.-]+\/[\w.\-:/]+$/u.test(model)) throw new HttpError(400, 'Use el identificador proveedor/modelo de OpenRouter.');
   if (!Array.isArray(p.toc) || p.toc.length !== 10) throw new HttpError(400, 'Se requieren diez capítulos.');
   const project = { model, title: text(p.title, 1, 240, 'título'), author: text(p.author ?? '', 0, 160, 'autor'),
+    subtitle: text(p.subtitle ?? '', 0, 400, 'subtítulo'),
     description: text(p.description ?? '', 0, 10000, 'descripción'),
     toc: p.toc.map(t => text(t, 1, 240, 'índice')),
     manual: text(p.manual, 100, 80000, 'manual'), genre: text(p.genre, 1, 160, 'género'),
@@ -30,7 +32,7 @@ export function validatePayload(raw) {
     detail.chapterIndex = d.chapterIndex;
   }
   if (raw.action === 'draft') {
-    if (!Number.isInteger(d.blockIndex) || d.blockIndex < 0 || d.blockIndex > 7) throw new HttpError(400, 'Bloque inválido.');
+    if (!Number.isInteger(d.blockIndex) || d.blockIndex < 0 || d.blockIndex >= MAX_SECTIONS) throw new HttpError(400, 'Sección inválida.');
     detail.blockIndex = d.blockIndex;
     detail.target = 625;
   }
@@ -39,6 +41,10 @@ export function validatePayload(raw) {
     detail.target = d.target;
   }
   if (raw.action === 'review' && !detail.block) throw new HttpError(400, 'Falta el bloque para revisar.');
+  if (raw.action === 'review' && d.blockIndex !== undefined) {
+    if (!Number.isInteger(d.blockIndex) || d.blockIndex < 0 || d.blockIndex >= MAX_SECTIONS) throw new HttpError(400, 'Sección inválida.');
+    detail.blockIndex = d.blockIndex;
+  }
   if (['remember'].includes(raw.action) && !detail.chapterText) throw new HttpError(400, 'Falta el capítulo.');
   return { action: raw.action, project, detail };
 }

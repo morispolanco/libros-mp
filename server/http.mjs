@@ -45,6 +45,6 @@ export async function readBody(req, limit = 450000) {
 
 export function publicError(error) {
   if (error instanceof HttpError) return error.message;
-  if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'La solicitud se interrumpió. El último bloque guardado se conserva; puede reanudar.';
-  return 'No se pudo completar la solicitud. Revise la conexión y reanude desde el último bloque guardado.';
+  if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'La solicitud se interrumpió. La última sección guardada se conserva; puede reanudar.';
+  return 'No se pudo completar la solicitud. Revise la conexión y reanude desde la última sección guardada.';
 }

@@ -1,20 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newProject, countWords, completeCount, totalWords } from '../public/js/domain.mjs';
+import { newProject, countWords, completeCount, totalWords, initializeChapters } from '../public/js/domain.mjs';
 import { runBook } from '../public/js/engine.mjs';
 import { buildMessages } from '../server/prompts.mjs';
 import { validatePayload } from '../server/validation.mjs';
 
 const words = n => Array.from({ length: n }, (_, i) => i % 25 === 24 ? 'criterio.' : 'razón').join(' ');
+const section = (n, index = 0) => `### Criterio ${index + 1}\n\n${words(n - 2)}`;
 function project() {
   const p = newProject('MANUAL ÍNTEGRO DE PRUEBA. '.repeat(12)); p.title = 'El criterio';
+  p.subtitle = 'Razones para revisar nuestras ideas';
   p.description = 'Una defensa del pensamiento crítico a partir de problemas cotidianos.';
   p.tocText = Array.from({ length: 10 }, (_, i) => `Capítulo ${i + 1}: Pregunta ${i + 1}`).join('\n');
   return p;
 }
 async function mock({ action, detail }) {
   if (action === 'plan') return 'Plan editorial para los diez capítulos.';
-  if (action === 'draft') return words(625);
+  if (action === 'draft') return section(625, detail.blockIndex);
   if (action === 'review') return detail.block;
   if (action === 'adjust') return words(detail.target);
   return 'Ideas desarrolladas, ejemplos usados y asuntos pendientes para el siguiente capítulo.';
@@ -26,11 +28,13 @@ test('flujo completo: diez capítulos, 25 000 palabras, revisión y continuidad'
     const messages = buildMessages(valid);
     assert.ok(messages[0].content.includes(p.manual.trim()));
     assert.ok(messages[1].content.includes(p.description));
+    assert.ok(messages[1].content.includes(p.subtitle));
     return mock(data);
   }, checkpoint: () => { saves++; } });
   assert.equal(completeCount(p), 10); assert.equal(totalWords(p), 25000);
   assert.ok(p.chapters.every(c => countWords(c.text) === 2500));
   assert.equal(calls.filter(c => c.action === 'review').length, 40);
+  assert.deepEqual(calls.slice(0, 5).map(c => c.action), ['plan', 'draft', 'review', 'draft', 'review']);
   assert.equal(calls.length, 91); assert.ok(saves > 90);
   const second = calls.find(c => c.action === 'draft' && c.detail.chapterIndex === 1);
   assert.ok(second.detail.memories.includes(p.chapters[0].memory));
@@ -38,7 +42,7 @@ test('flujo completo: diez capítulos, 25 000 palabras, revisión y continuidad'
 test('corrige el cómputo medido, conservando el prefijo, sin cortar el capítulo', async () => {
   const p = project(); let adjusted = 0;
   await runBook(p, { complete: async data => {
-    if (data.action === 'draft') return words(620);
+    if (data.action === 'draft') return section(620, data.detail.blockIndex);
     if (data.action === 'adjust') { adjusted++; assert.equal(data.detail.target, countWords(data.detail.tail) + 20); }
     return mock(data);
   } });
@@ -59,7 +63,7 @@ test('reanuda el bloque interrumpido sin regenerar el plan ni duplicar texto', a
 test('limita los ajustes fallidos y no declara terminado un capítulo corto', async () => {
   const p = project(); let attempts = 0;
   await assert.rejects(runBook(p, { complete: async data => {
-    if (data.action === 'draft') return words(620);
+    if (data.action === 'draft') return section(620, data.detail.blockIndex);
     if (data.action === 'adjust') { attempts++; return data.detail.tail; }
     return mock(data);
   } }), /8 ajustes/);
@@ -88,7 +92,7 @@ test('valida parámetros y rechaza operaciones y extensiones ajenas al flujo', (
 test('conserva una ampliación aceptada si falla su revisión y no la vuelve a solicitar', async () => {
   const p = project(); let failed = false;
   await assert.rejects(runBook(p, { complete: async data => {
-    if (data.action === 'draft' && data.detail.blockIndex < 4) return words(400);
+    if (data.action === 'draft' && data.detail.blockIndex < 4) return section(400, data.detail.blockIndex);
     if (data.action === 'review' && countWords(data.detail.chapterText) === 1600) { failed = true; throw new Error('Revisión interrumpida'); }
     return mock(data);
   } }), /Revisión/);
@@ -103,4 +107,25 @@ test('conserva una ampliación aceptada si falla su revisión y no la vuelve a s
   const calls = [];
   await runBook(p, { complete: async data => { calls.push(data.action); return mock(data); } });
   assert.equal(calls[0], 'review'); assert.equal(totalWords(p), 25000);
+});
+
+test('rechaza una respuesta que entrega varias secciones y conserva las ya aceptadas', async () => {
+  const p = project();
+  await assert.rejects(runBook(p, { complete: async data => {
+    if (data.action === 'draft' && data.detail.blockIndex === 1) return section(300, 1) + '\n\n' + section(300, 2);
+    return mock(data);
+  } }), /una sola sección/);
+  assert.equal(p.chapters[0].blocks.length, 1); assert.equal(p.chapters[0].reviewIndex, 1);
+  const calls = [];
+  await runBook(p, { complete: async data => { calls.push(data); return mock(data); } });
+  assert.equal(calls[0].action, 'draft'); assert.equal(calls[0].detail.blockIndex, 1);
+  assert.equal(totalWords(p), 25000);
+});
+
+test('no da por terminado un capítulo con una sexta sección introducida al editar', async () => {
+  const p = project(); initializeChapters(p); p.plan = 'Plan existente.';
+  p.chapters[0].text = Array.from({ length: 6 }, (_, i) => `### Criterio ${i + 1}`).join('\n\n') + '\n\n' + words(2488);
+  p.chapters[0].stage = 'remember'; let requested = false;
+  await assert.rejects(runBook(p, { complete: async data => { requested = true; return mock(data); } }), /cinco secciones/);
+  assert.equal(requested, false); assert.equal(completeCount(p), 0);
 });

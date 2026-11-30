@@ -1,6 +1,6 @@
 {
   "name": "escritor-de-libros",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Taller editorial de 10 capítulos y 2500 palabras por capítulo con OpenRouter y el manual de Moris Polanco.",

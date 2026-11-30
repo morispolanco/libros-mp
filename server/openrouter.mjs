@@ -67,12 +67,12 @@ export async function* normalizeCompletion(stream) {
     if (data === '[DONE]') { ended = true; break; }
     let event;
     try { event = JSON.parse(data); }
-    catch { throw new HttpError(502, 'El proveedor devolvió un evento ilegible; el bloque no se guardó.'); }
+    catch { throw new HttpError(502, 'El proveedor devolvió un evento ilegible; la sección no se guardó.'); }
     const choice = event.choices?.[0];
     const error = event.error ?? choice?.error;
     if (error) throw providerError(Number(error.code) || 502, error);
     if (choice?.finish_reason) finishReason = choice.finish_reason;
-    if (['error', 'content_filter'].includes(finishReason)) throw new HttpError(502, 'El proveedor interrumpió la respuesta; el bloque no se guardó.');
+    if (['error', 'content_filter'].includes(finishReason)) throw new HttpError(502, 'El proveedor interrumpió la respuesta; la sección no se guardó.');
     const content = choice?.delta?.content;
     if (typeof content === 'string' && content) {
       text += content;
@@ -87,8 +87,8 @@ export async function* normalizeCompletion(stream) {
   }
   if (!ended || finishReason !== 'stop' || !text.trim()) {
     throw new HttpError(502, finishReason === 'length'
-      ? 'El proveedor agotó el límite de salida. El bloque incompleto no se aceptó; puede reanudar o cambiar de modelo.'
-      : 'La transmisión terminó sin confirmar una respuesta completa. El bloque no se guardó.');
+      ? 'El proveedor agotó el límite de salida. La sección incompleta no se aceptó; puede reanudar o cambiar de modelo.'
+      : 'La transmisión terminó sin confirmar una respuesta completa. La sección no se guardó.');
   }
   yield { type: 'done', finishReason };
 }
