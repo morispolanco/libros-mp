@@ -1,9 +1,9 @@
-import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS, WORDS,
-  parseToc, countWords, totalWords, completeCount, isComplete, editorialFlags } from './domain.mjs';
+import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS, WORDS, BOOK_WORDS,
+  parseToc, countWords, manuscriptWords, completeCount, isComplete, isBookComplete, acceptableChapterWords, acceptablePrologueWords, skipChapter, editorialFlags } from './domain.mjs';
 import { runBook } from './engine.mjs';
 import { streamCompletion } from './transport.mjs';
 import { slug, plainBook, createDocx, downloadFile } from './exports.mjs';
-import { BUNDLED_MANUAL_NAME, chapterBlocks, isKdpNonfiction, sectionCount, refreshBundledManual } from './editorial.mjs';
+import { BUNDLED_MANUAL_NAME, chapterBlocks, isKdpEnabled, sectionCount, refreshBundledManual } from './editorial.mjs';
 
 const $ = id => document.getElementById(id);
 const formFields = { title: 'book-title', subtitle: 'book-subtitle', description: 'book-description', author: 'book-author', tocText: 'book-toc', genre: 'book-genre',
@@ -12,6 +12,7 @@ const formFields = { title: 'book-title', subtitle: 'book-subtitle', description
 let project = newProject(), defaultManual = '', apiKey = '', validatedKey = '', validatedModel = '';
 let running = false, editing = false, controller, selectedChapter = 0, activeTab = 'project';
 let activityLabel = '', activityError = false, liveText = '', pendingStart = false;
+let currentChapterIndex = null, pendingSkipIndex = null;
 let toastTimer, persistTimer, liveFrame, storageFailed = false, checking = false;
 const number = n => n >= 10000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : String(n);
 const locked = () => project.chapters.length > 0 || Boolean(project.plan);
@@ -34,10 +35,25 @@ function persist() {
   }
 }
 function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(persist, 350); }
+function mountChapterDescriptions() {
+  for (let i = 0; i < CHAPTERS; i++) {
+    const label = document.createElement('label'); label.id = `chapter-description-label-${i}`; label.htmlFor = `chapter-description-${i}`;
+    const field = document.createElement('textarea'); field.id = `chapter-description-${i}`; field.rows = 2; field.maxLength = 1500;
+    field.className = 'chapter-description-input'; field.setAttribute('data-config', ''); field.placeholder = 'Breve descripción del contenido. Si queda vacía, se completará al terminar el capítulo.';
+    field.addEventListener('input', () => {
+      if (running) return; project.chapterDescriptions[i] = field.value;
+      if (project.chapters[i]) project.chapters[i].description = field.value;
+      persistSoon(); renderReader();
+    });
+    $('chapter-description-fields').append(label, field);
+  }
+}
 function hydrateForm() {
   for (const [key, id] of Object.entries(formFields)) $(id).value = project[key];
   $('manual-text').value = project.manual;
   $('editorial-review').checked = project.editorialReview;
+  $('apply-kdp').checked = project.applyKdp;
+  for (let i = 0; i < CHAPTERS; i++) $(`chapter-description-${i}`).value = project.chapterDescriptions[i];
 }
 function setTab(tab) {
   if (editing && tab !== activeTab && !confirm('Hay cambios de edición sin guardar. ¿Desea descartarlos?')) return;
@@ -51,7 +67,7 @@ function setTab(tab) {
   if (tab === 'manuscript') renderReader();
 }
 function renderMeta() {
-  const toc = parseToc(project.tocText), done = completeCount(project), words = totalWords(project);
+  const toc = parseToc(project.tocText), done = completeCount(project), words = manuscriptWords(project), bookDone = isBookComplete(project);
   $('breadcrumb-title').textContent = project.title.trim() || 'Nuevo libro';
   $('cover-title').textContent = project.title.trim() || 'El comienzo de una idea';
   $('cover-subtitle').textContent = project.subtitle.trim();
@@ -60,6 +76,10 @@ function renderMeta() {
   $('toc-count').textContent = `${toc.length} de 10`;
   $('toc-count').classList.toggle('valid', toc.length === 10);
   $('toc-count').classList.toggle('invalid', toc.length > 10);
+  for (let i = 0; i < CHAPTERS; i++) {
+    $(`chapter-description-label-${i}`).textContent = `${i + 1}. ${toc[i] || 'Título pendiente'}`;
+    if (document.activeElement !== $(`chapter-description-${i}`)) $(`chapter-description-${i}`).value = project.chapterDescriptions[i];
+  }
   $('side-completed').textContent = `${done}/10`;
   $('manual-caption').textContent = project.manualName;
   $('manual-name').textContent = project.manualName;
@@ -72,11 +92,11 @@ function renderMeta() {
   $('cost-caption').textContent = project.stats.costReports > 0 ? 'USD comunicados por el proveedor' : 'coste registrado en USD';
   $('stat-cost').title = `${number(project.stats.promptTokens)} tokens de entrada; ${number(project.stats.completionTokens)} de salida. Los costes pueden ser parciales si el proveedor no los comunica.`;
   const frozen = locked();
-  for (const input of document.querySelectorAll('[data-config]')) input.disabled = running || frozen;
+  for (const input of document.querySelectorAll('[data-config]')) input.disabled = running || (frozen && !['book-sources', 'apply-kdp'].includes(input.id) && !input.classList.contains('chapter-description-input'));
   $('locked-note').hidden = !frozen;
-  $('generate').disabled = running || !project.manual || done === CHAPTERS;
-  $('generate').replaceChildren(document.createTextNode(running ? 'Escribiendo…' : done === CHAPTERS ? 'Libro terminado ✓' : frozen ? 'Continuar mi libro' : 'Escribir mi libro'));
-  $('ready-label').textContent = done === CHAPTERS ? '25 000 palabras, con una estructura completa' : frozen ? 'El avance está listo para continuar' : 'Su idea, con una estructura completa';
+  $('generate').disabled = running || !project.manual || bookDone;
+  $('generate').replaceChildren(document.createTextNode(running ? 'Escribiendo…' : bookDone ? 'Generación terminada ✓' : frozen ? 'Continuar mi libro' : 'Escribir mi libro'));
+  $('ready-label').textContent = bookDone ? `${number(words)} palabras de texto generadas` : frozen ? 'El avance está listo para continuar' : 'Su idea, con una estructura completa';
   $('new-book').disabled = running;
   $('import-project').disabled = running;
   $('connection-open').disabled = running;
@@ -92,6 +112,7 @@ function renderChapterList() {
     button.classList.toggle('selected', activeTab === 'manuscript' && selectedChapter === i);
     button.classList.toggle('done', Boolean(c && isComplete(c)));
     button.classList.toggle('in-progress', Boolean(c?.text && !isComplete(c)));
+    button.classList.toggle('skipped', Boolean(c?.skipped));
     button.title = titles[i] || `Capítulo ${i + 1}`;
     for (const [cls, text] of [['number', String(i + 1).padStart(2, '0')], ['chapter-name', titles[i] || `Capítulo ${i + 1}`], ['chapter-indicator', '']]) {
       const span = document.createElement('span'); span.className = cls; span.textContent = text; button.append(span);
@@ -117,12 +138,16 @@ function renderReader() {
   $('chapter-select').value = String(selectedChapter);
   $('reader-number').textContent = `CAPÍTULO ${String(selectedChapter + 1).padStart(2, '0')}`;
   $('reader-title').textContent = c.title;
-  $('reader-count').textContent = `${number(countWords(editing ? $('chapter-editor').value : c.text))} / 2500`;
-  $('reader-count').classList.toggle('valid', countWords(c.text) === WORDS);
-  $('reader-stage').textContent = stageNames[c.stage] + (c.edited ? ' · con edición manual' : '');
+  $('reader-description').textContent = c.description || '';
+  $('reader-description').hidden = !c.description;
+  $('reader-count').textContent = `${number(countWords(editing ? $('chapter-editor').value : c.text))} · objetivo ≈ ${WORDS}`;
+  $('reader-count').classList.toggle('valid', acceptableChapterWords(countWords(c.text)));
+  $('reader-stage').textContent = (c.skipped ? 'Pendiente de retomar · ' : '') + stageNames[c.stage] + (c.edited ? ' · con edición manual' : '');
   $('reader-sections').textContent = `${sectionCount(c.text)} secciones internas · máximo 5`;
   $('edit-chapter').hidden = editing; $('edit-chapter').disabled = running || !c.text;
   $('save-chapter').hidden = !editing; $('cancel-edit').hidden = !editing;
+  $('skip-chapter').hidden = running || isComplete(c) || c.skipped;
+  $('retake-chapter').hidden = running || !c.skipped;
   $('chapter-editor').hidden = !editing; $('reader-content').hidden = editing;
   if (!editing) {
     const fragment = document.createDocumentFragment();
@@ -132,25 +157,40 @@ function renderReader() {
     }
     $('reader-content').replaceChildren(fragment);
   }
-  const flags = editorialFlags(c.text, { kdp: isKdpNonfiction(project.genre), finished: ['remember', 'complete'].includes(c.stage) });
+  const flags = editorialFlags(c.text, { kdp: isKdpEnabled(project), finished: ['remember', 'complete'].includes(c.stage) });
   $('editorial-flags').hidden = !flags.length;
   $('flags-list').replaceChildren(...flags.map(flag => { const li = document.createElement('li'); li.textContent = flag; return li; }));
 }
 function renderActivity() {
-  const done = completeCount(project), words = totalWords(project);
+  const done = completeCount(project), words = manuscriptWords(project), bookDone = isBookComplete(project);
   $('activity').hidden = !locked() && !running;
   $('activity').classList.toggle('running', running);
   $('activity').classList.toggle('error', activityError);
-  $('activity-label').textContent = activityLabel || (done === CHAPTERS ? 'El manuscrito está completo.' : 'Su avance está guardado.');
-  $('activity').querySelector('.eyebrow').textContent = running ? 'EL TALLER ESTÁ TRABAJANDO' : done === CHAPTERS ? 'MANUSCRITO TERMINADO' : 'SU TRABAJO SE CONSERVA';
-  $('book-progress').value = Math.min(25000, words);
+  $('activity-label').textContent = activityLabel || (bookDone ? 'La generación está terminada.' : 'Su avance está guardado.');
+  $('activity').querySelector('.eyebrow').textContent = running ? 'EL TALLER ESTÁ TRABAJANDO' : bookDone ? 'GENERACIÓN TERMINADA' : 'SU TRABAJO SE CONSERVA';
+  $('book-progress').max = BOOK_WORDS;
+  $('book-progress').value = bookDone ? BOOK_WORDS : Math.min(BOOK_WORDS, words);
   $('progress-description').textContent = `${done} de 10 capítulos completos`;
-  $('progress-words').textContent = `${number(words)} / 25 000 palabras`;
+  $('progress-words').textContent = `${number(words)} palabras · objetivo ≈ ${number(BOOK_WORDS)}`;
   $('pause').hidden = !running;
-  $('resume').hidden = running || !locked() || done === CHAPTERS;
+  $('resume').hidden = running || !locked() || bookDone;
+  const skipIndex = running ? currentChapterIndex : selectedChapter;
+  const canSkip = skipIndex !== null && project.chapters[skipIndex] && !isComplete(project.chapters[skipIndex]) && !project.chapters[skipIndex].skipped;
+  $('skip-active').hidden = !canSkip;
   $('live-details').hidden = !running;
 }
-function renderAll() { renderMeta(); renderReader(); }
+function renderSupplement() {
+  $('supplements').hidden = !locked();
+  for (const [key, id] of [['prologue', 'prologue-editor'], ['bibliography', 'bibliography-editor']]) {
+    if (document.activeElement !== $(id)) $(id).value = project[key].text;
+    $(id).disabled = running;
+  }
+  $('prologue-count').textContent = `${countWords(project.prologue.text)} palabras · objetivo 800 (750–850)`;
+  $('bibliography-note').textContent = project.bibliography.needsSources
+    ? 'Faltan fuentes o datos bibliográficos. Complete las fuentes consultadas en Proyecto o edite aquí las referencias comprobadas.'
+    : 'Sistema Chicago de notas y bibliografía. Compruebe los datos antes de publicar.';
+}
+function renderAll() { renderMeta(); renderReader(); renderSupplement(); }
 
 function openConnection() {
   $('api-key').value = apiKey;
@@ -174,7 +214,7 @@ function updateModelInfo() {
   $('model-info').textContent = model.endsWith(':free')
     ? 'Modelo gratuito sujeto a las cuotas de su cuenta. Un libro con revisión requiere al menos 91 solicitudes; puede pausar y reanudar.'
     : model === 'custom' ? 'Use un modelo que genere texto. Los modelos Embed y Rerank no redactan libros.'
-      : 'GLM 5.3 Flash utiliza el saldo de su cuenta de OpenRouter.';
+      : `${$('model-select').selectedOptions[0].textContent} utiliza el saldo de su cuenta de OpenRouter.`;
 }
 function showConnectionResult(message, error = false) {
   $('connection-result').textContent = message; $('connection-result').classList.toggle('error', error);
@@ -204,11 +244,22 @@ function useConnection() {
     $('connection-open').classList.add('connected');
     $('connection-label').textContent = validatedKey === key && validatedModel === model ? 'OpenRouter conectado' : 'Clave cargada';
     $('api-key').value = ''; $('connection-dialog').close(); persist();
-    if (pendingStart) { pendingStart = false; startBook(); }
+    if (pendingStart) { const auto = pendingStart === 'skip'; pendingStart = false; startBook(auto); }
   } catch (error) { showConnectionResult(error.message, true); }
 }
 
+function passChapter(index) {
+  if (index === null || !project.chapters[index] || isComplete(project.chapters[index])) return;
+  if (running) { pendingSkipIndex = index; controller.abort(); return; }
+  if (editing && selectedChapter === index && $('chapter-editor').value.trim()) {
+    const c = project.chapters[index]; c.text = $('chapter-editor').value.trim();
+    c.stage = acceptableChapterWords(countWords(c.text)) ? 'remember' : 'adjust'; c.memory = ''; c.edited = true;
+  }
+  skipChapter(project, index); editing = false; persist(); renderAll(); startBook(true);
+}
+
 async function executeBook() {
+  let continueNext = false; currentChapterIndex = null;
   running = true; activityError = false; controller = new AbortController(); editing = false;
   $('activity-note').textContent = 'Mantenga esta pestaña abierta. Las secciones aceptadas se guardan; la que esté en curso se repetirá si lo interrumpe.';
   const onToken = text => {
@@ -228,30 +279,36 @@ async function executeBook() {
         } });
       },
       checkpoint: () => { persist(); renderAll(); },
-      status: value => { activityLabel = value.label; if (value.chapterIndex !== null) selectedChapter = value.chapterIndex; renderAll(); }
+      status: value => { activityLabel = value.label; currentChapterIndex = value.chapterIndex; if (value.chapterIndex !== null) selectedChapter = value.chapterIndex; renderAll(); }
     });
-    activityLabel = 'Libro terminado: 10 capítulos de 2500 palabras.';
-    $('activity-note').textContent = 'El cómputo del cuerpo de los diez capítulos es exacto. Revise el contenido, las fuentes y las observaciones de estilo antes de publicar.';
-    toast('Manuscrito completo. Ya puede descargarlo.'); setTab('manuscript');
+    $('activity-note').textContent = project.bibliography.needsSources ? 'Se conservó el borrador. Faltan fuentes consultadas o datos bibliográficos; puede completarlos en Proyecto o en el apartado de fuentes.' : 'Revise el contenido, las fuentes y las observaciones de estilo antes de publicar. Los capítulos que haya pasado siguen pendientes.';
+    toast(isBookComplete(project) ? 'Generación terminada. Revise el manuscrito antes de publicar.' : 'Borrador guardado. Puede retomar los capítulos pendientes.'); setTab('manuscript');
   } catch (error) {
     if (controller.signal.aborted) {
-      activityLabel = 'La escritura está en pausa.';
+      if (pendingSkipIndex !== null) { skipChapter(project, pendingSkipIndex); pendingSkipIndex = null; continueNext = true; }
+      activityLabel = continueNext ? 'Borrador conservado. Continuando con el siguiente capítulo…' : 'La escritura está en pausa.';
       $('activity-note').textContent = 'Se conservaron las secciones terminadas. Al reanudar, se repetirá la operación que estaba en curso.';
     } else {
       activityError = true; activityLabel = 'La escritura necesita atención.';
-      $('activity-note').textContent = error.message; toast(error.message, true);
+      const message = error.name === 'TimeoutError' ? 'La solicitud superó el tiempo de espera. Puede pasar al siguiente capítulo o reintentar después.' : error.message;
+      $('activity-note').textContent = message; toast(message, true);
     }
   } finally {
     running = false; clearTimeout(liveFrame); liveFrame = null; persist(); renderAll();
+    if (continueNext) setTimeout(() => startBook(true), 0);
   }
 }
-async function startBook() {
+async function startBook(continueAfterSkip = false) {
   if (running) return;
   if (editing) { toast('Guarde o cancele los cambios del capítulo antes de continuar.', true); return; }
   if (!project.title.trim()) { setTab('project'); $('book-title').focus(); toast('Escriba el título del libro.', true); return; }
   if (parseToc(project.tocText).length !== 10) { setTab('project'); $('book-toc').focus(); toast('El índice debe tener exactamente diez títulos, uno por línea.', true); return; }
   if (!project.manual.trim()) { toast('Espere a que se cargue el manual o importe uno.', true); return; }
-  if (!apiKey) { pendingStart = true; openConnection(); return; }
+  if (!apiKey) { pendingStart = continueAfterSkip ? 'skip' : true; openConnection(); return; }
+  if (!continueAfterSkip && project.chapters.length && !project.chapters.some(c => !c.skipped && !isComplete(c))) {
+    const pending = project.chapters.find(c => c.skipped);
+    if (pending) { skipChapter(project, pending.index, false); selectedChapter = pending.index; }
+  }
   clearTimeout(persistTimer);
   if (!project.audience.trim()) project.audience = 'Público general interesado en el tema';
   if (!project.variety.trim()) project.variety = 'Español general';
@@ -267,13 +324,27 @@ async function startBook() {
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => { setTab(b.dataset.tab); renderChapterList(); });
 $('chapter-select').addEventListener('change', () => selectChapter(Number($('chapter-select').value)));
 for (const [key, id] of Object.entries(formFields)) $(id).addEventListener('input', () => {
-  if (locked() || running) return;
-  project[key] = $(id).value; persistSoon(); renderMeta();
+  if (running || (locked() && key !== 'sources')) return;
+  project[key] = $(id).value;
+  if (key === 'sources') { project.bibliography.stage = 'pending'; project.bibliography.needsSources = false; }
+  persistSoon(); renderMeta();
 });
 $('editorial-review').addEventListener('change', () => { if (!locked()) { project.editorialReview = $('editorial-review').checked; persist(); } });
+$('apply-kdp').addEventListener('change', () => { if (!running) { project.applyKdp = $('apply-kdp').checked; persist(); renderAll(); } });
 $('book-form').addEventListener('submit', e => { e.preventDefault(); startBook(); });
-$('resume').addEventListener('click', startBook);
-$('pause').addEventListener('click', () => controller?.abort());
+$('resume').addEventListener('click', () => startBook());
+$('pause').addEventListener('click', () => { pendingSkipIndex = null; controller?.abort(); });
+$('skip-active').addEventListener('click', () => passChapter(running ? currentChapterIndex : selectedChapter));
+$('skip-chapter').addEventListener('click', () => passChapter(selectedChapter));
+$('retake-chapter').addEventListener('click', () => { skipChapter(project, selectedChapter, false); persist(); renderAll(); startBook(); });
+$('prologue-editor').addEventListener('input', () => {
+  if (running) return; project.prologue.text = $('prologue-editor').value;
+  project.prologue.stage = acceptablePrologueWords(countWords(project.prologue.text)) ? 'complete' : 'adjust'; persistSoon(); renderMeta(); renderSupplement();
+});
+$('bibliography-editor').addEventListener('input', () => {
+  if (running) return; project.bibliography.text = $('bibliography-editor').value;
+  project.bibliography.stage = project.bibliography.text.trim() ? 'complete' : 'pending'; project.bibliography.needsSources = false; persistSoon(); renderMeta();
+});
 $('connection-open').addEventListener('click', () => { pendingStart = false; openConnection(); });
 $('model-select').addEventListener('change', () => { $('custom-model-field').hidden = $('model-select').value !== 'custom'; updateModelInfo(); });
 $('test-connection').addEventListener('click', testConnection);
@@ -301,13 +372,13 @@ $('edit-chapter').addEventListener('click', () => {
   editing = true; $('chapter-editor').value = project.chapters[selectedChapter].text; renderReader(); $('chapter-editor').focus();
 });
 $('chapter-editor').addEventListener('input', () => {
-  const n = countWords($('chapter-editor').value); $('reader-count').textContent = `${number(n)} / 2500`; $('reader-count').classList.toggle('valid', n === WORDS);
+  const n = countWords($('chapter-editor').value); $('reader-count').textContent = `${number(n)} · objetivo ≈ ${WORDS}`; $('reader-count').classList.toggle('valid', acceptableChapterWords(n));
 });
 $('cancel-edit').addEventListener('click', () => { editing = false; renderReader(); });
 $('save-chapter').addEventListener('click', () => {
   const c = project.chapters[selectedChapter], text = $('chapter-editor').value.trim();
   if (!text) return toast('El capítulo no puede quedar vacío.', true);
-  c.text = text; c.stage = countWords(text) === WORDS ? 'remember' : 'adjust'; c.memory = ''; c.edited = true; c.pendingExpansion = '';
+  c.text = text; c.stage = acceptableChapterWords(countWords(text)) ? 'remember' : 'adjust'; c.memory = ''; c.edited = true; c.pendingExpansion = '';
   editing = false; persist(); renderAll();
   toast('Edición guardada. Reanude para comprobar la extensión y actualizar la continuidad. Revise también los capítulos posteriores.');
 });
@@ -349,7 +420,7 @@ $('project-file').addEventListener('change', async () => {
 for (const [id, extension, format] of [['export-docx', 'docx'], ['export-md', 'md', true], ['export-txt', 'txt', false]]) {
   $(id).addEventListener('click', () => {
     if (!project.chapters.some(c => c.text)) return;
-    const name = `${slug(project.title)}${completeCount(project) < CHAPTERS ? '-borrador' : ''}.${extension}`;
+    const name = `${slug(project.title)}${isBookComplete(project) && !project.bibliography.needsSources ? '' : '-borrador'}.${extension}`;
     downloadFile(name, extension === 'docx' ? createDocx(project) : plainBook(project, format), extension === 'docx'
       ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain;charset=utf-8');
     $('export-menu').open = false;
@@ -366,6 +437,7 @@ window.addEventListener('storage', e => {
   catch { /* Mantener el proyecto local si la otra pestaña aún está escribiendo. */ }
 });
 
+mountChapterDescriptions();
 try {
   const stored = localStorage.getItem(STORAGE_KEY); if (stored) project = importProject(JSON.parse(stored));
 } catch { toast('No se pudo recuperar el proyecto del navegador. Si tiene una copia JSON, ábrala con «Abrir proyecto».', true); }

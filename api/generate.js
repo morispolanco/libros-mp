@@ -6,7 +6,8 @@ import { requestCompletion, normalizeCompletion } from '../server/openrouter.mjs
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { error: 'Método no permitido.' }); }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 270000);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 120000);
   const disconnect = () => { if (!res.writableEnded) controller.abort(); };
   res.on('close', disconnect);
   req.on('aborted', disconnect);
@@ -26,7 +27,8 @@ export default async function handler(req, res) {
       messages: buildMessages(payload), maxTokens: tokenLimit(payload.action, payload.detail), signal: controller.signal });
     for await (const event of normalizeCompletion(stream)) send(event);
   } catch (error) {
-    if (res.headersSent) send({ type: 'error', message: publicError(error), status: error.status ?? 502 });
+    if (res.headersSent) send({ type: 'error', message: timedOut
+      ? 'La solicitud superó dos minutos. El avance se conserva; puede reintentar o pasar al siguiente capítulo.' : publicError(error), status: timedOut ? 408 : error.status ?? 502 });
     else json(res, error.status ?? 500, { error: publicError(error) });
   } finally {
     clearTimeout(timer); clearInterval(heartbeat);

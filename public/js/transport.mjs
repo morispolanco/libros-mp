@@ -1,6 +1,7 @@
-export async function streamCompletion(payload, { apiKey, signal, onToken = () => {}, onUsage = () => {}, fetcher = fetch }) {
-  const response = await fetcher('/api/generate', { method: 'POST', signal,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(payload) });
+export async function streamCompletion(payload, { apiKey, signal, onToken = () => {}, onUsage = () => {}, fetcher = fetch, timeoutMs = 130000 }) {
+  const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+  const response = await fetcher('/api/generate', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(payload), signal: requestSignal });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || `El servidor devolvió el estado ${response.status}.`);

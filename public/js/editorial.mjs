@@ -13,6 +13,16 @@ export const KDP_STYLE_SECTION = `## 6. ${KDP_MARKER}
 export function isKdpNonfiction(genre) {
   return ['Ensayo humanístico', 'Divulgación', 'Libro práctico', 'Texto académico', 'Reportaje periodístico'].includes(genre);
 }
+export function isKdpEnabled(project) { return project.applyKdp !== false && isKdpNonfiction(project.genre); }
+export function generationManual(manual, enabled) {
+  if (enabled) return manual.toLocaleUpperCase('es').includes(KDP_MARKER) ? manual : `${manual}\n\n${KDP_STYLE_SECTION}`;
+  const lines = []; let omit = false;
+  for (const line of manual.split('\n')) {
+    if (/^##\s/u.test(line)) omit = line.toLocaleUpperCase('es').includes(KDP_MARKER);
+    if (!omit) lines.push(line);
+  }
+  return lines.join('\n').trim();
+}
 
 export function sectionCount(text = '') {
   const headings = String(text).match(/^\s{0,3}#{1,6}\s+\S/gm)?.length ?? 0;

@@ -30,8 +30,8 @@ test('la copia JSON conserva la identidad y descarta propiedades extrañas y cla
   assert.equal(copy.description, p.description);
   assert.ok(!projectJSON(p).includes('CLAVE-QUE-NO-DEBE-EXPORTARSE'));
   const legacy = { ...p, model: 'qwen/qwen3.8-27b' }; delete legacy.modelDefaultsVersion;
-  assert.equal(importProject(legacy).model, 'nvidia/nemotron-3.5-super-vl:free');
-  assert.equal(importProject({ ...p, model: 'z-ai/glm-5.3-flash', modelDefaultsVersion: 2 }).model, 'nvidia/nemotron-3.5-super-vl:free');
+  assert.equal(importProject(legacy).model, 'openai/gpt-5.4-mini');
+  assert.equal(importProject({ ...p, model: 'z-ai/glm-5.3-flash', modelDefaultsVersion: 2 }).model, 'openai/gpt-5.4-mini');
   assert.equal(importProject({ ...p, model: 'z-ai/glm-5.3-flash' }).model, 'z-ai/glm-5.3-flash');
   assert.equal(importProject({ ...p, model: 'qwen/qwen3.8-27b' }).model, 'qwen/qwen3.8-27b');
   const previous = { ...p }; delete previous.description;
@@ -40,7 +40,7 @@ test('la copia JSON conserva la identidad y descarta propiedades extrañas y cla
 test('rechaza estados de finalización falsos e índices de revisión inválidos', () => {
   const p = fixture(); initializeChapters(p);
   p.chapters[0].stage = 'complete'; p.chapters[0].text = 'Demasiado breve.';
-  assert.throws(() => importProject(p), /2500/);
+  assert.throws(() => importProject(p), /2200/);
   p.chapters[0].stage = 'draft'; p.chapters[0].reviewIndex = -1;
   assert.throws(() => importProject(p), /revisión inválido/);
 });

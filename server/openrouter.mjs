@@ -96,11 +96,13 @@ export async function* normalizeCompletion(stream) {
 export async function requestCompletion({ apiKey, model, messages, maxTokens, signal, fetcher = fetch }) {
   const glm53 = /^z-ai\/glm-5\.3(?:[-:/]|$)/i.test(model);
   const nemotron35 = /^nvidia\/nemotron-3\.5-super-vl(?::|$)/i.test(model);
+  const gpt54mini = /^openai\/gpt-5\.4-mini(?:[-:/]|$)/i.test(model);
   // GLM 5.3 Flash siempre razona. Su presupuesto debe cubrir también esos
   // tokens: no se puede conservar enabled:false de modelos anteriores.
   const body = { model, messages, max_tokens: glm53 ? Math.max(8192, maxTokens + 4096) : maxTokens,
-    temperature: 0.65, stream: true, stream_options: { include_usage: true },
-    ...(glm53 ? { reasoning: { effort: 'low', exclude: true } }
+    ...(gpt54mini ? {} : { temperature: 0.65 }), stream: true, stream_options: { include_usage: true },
+    ...(gpt54mini ? { reasoning: { effort: 'none', exclude: true } }
+      : glm53 ? { reasoning: { effort: 'low', exclude: true } }
       : nemotron35 ? { reasoning: { enabled: false, exclude: true } } : {}) };
   const send = payload => fetcher(`${API_BASE}/chat/completions`, {
     method: 'POST', signal,

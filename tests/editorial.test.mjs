@@ -10,7 +10,7 @@ import { buildMessages } from '../server/prompts.mjs';
 import { validatePayload } from '../server/validation.mjs';
 
 const words = n => Array(n).fill('criterio').join(' ');
-const section = i => `### Criterio ${i}\n\n${Array(7).fill(words(89) + '.').join('\n\n')}`;
+const section = i => `### Criterio ${i}\n\n${[82, 82, 82, 82, 82, 82, 81].map(n => words(n) + '.').join('\n\n')}`;
 function project() {
   const p = newProject('Manual personalizado para una prosa clara y documentada. '.repeat(5));
   p.title = 'La ciudad y sus decisiones'; p.subtitle = 'Una investigación sobre el espacio que compartimos';
@@ -76,9 +76,9 @@ test('interpreta subtítulos sin líneas vacías y conserva como texto cualquier
   assert.equal(blocks[1].text, 'Una distinción <script>');
 });
 
-test('una estructura de cuatro secciones y 2500 palabras cumple los avisos de longitud de párrafos y subtítulos', () => {
+test('una estructura de cuatro secciones y 2300 palabras cumple los avisos de longitud de párrafos y subtítulos', () => {
   const text = [1, 2, 3, 4].map(section).join('\n\n');
-  assert.equal(countWords(text), 2500); assert.equal(sectionCount(text), 4);
+  assert.equal(countWords(text), 2300); assert.equal(sectionCount(text), 4);
   assert.deepEqual(editorialFlags(text, { kdp: true, finished: true }), []);
   assert.ok(editorialFlags('### Criterio\n\n' + words(141), { kdp: true }).some(flag => flag.includes('140')));
   assert.ok(editorialFlags(words(700), { kdp: true, finished: true }).some(flag => flag.includes('500 a 650')));
@@ -86,10 +86,10 @@ test('una estructura de cuatro secciones y 2500 palabras cumple los avisos de lo
 
 test('el ajuste exacto conserva todos los subtítulos al sustituir el final de la última sección', () => {
   const text = [1, 2, 3, 4].map(section).join('\n\n');
-  const w = adjustmentWindow(text, 2507, { kdp: true });
-  assert.equal(w.target, 96); assert.ok(!w.tail.includes('###'));
+  const w = adjustmentWindow(text, 2307, { kdp: true });
+  assert.equal(w.target, 88); assert.ok(!w.tail.includes('###'));
   const candidate = joinReplacement(w, words(w.target) + '.');
-  assert.equal(countWords(candidate), 2507); assert.equal(sectionCount(candidate), 4);
+  assert.equal(countWords(candidate), 2307); assert.equal(sectionCount(candidate), 4);
 });
 
 test('Word conserva el subtítulo del libro y convierte ### a Heading3; texto y Markdown mantienen su formato', () => {
@@ -101,10 +101,10 @@ test('Word conserva el subtítulo del libro y convierte ### a Heading3; texto y 
   assert.ok(plainBook(p, true).includes('### Una distinción <precisa>'));
 });
 
-test('un capítulo de seis secciones no se considera completo aunque tenga 2500 palabras', () => {
+test('un capítulo de seis secciones no se considera completo aunque tenga 2300 palabras', () => {
   const p = project(), c = p.chapters[0];
-  c.text = Array.from({ length: 6 }, (_, i) => `### Tesis ${i + 1}`).join('\n\n') + '\n\n' + words(2488);
+  c.text = Array.from({ length: 6 }, (_, i) => `### Tesis ${i + 1}`).join('\n\n') + '\n\n' + words(2288);
   c.stage = 'complete'; c.memory = 'Continuidad.';
-  assert.equal(countWords(c.text), 2500); assert.equal(isComplete(c), false);
+  assert.equal(countWords(c.text), 2300); assert.equal(isComplete(c), false);
   assert.throws(() => importProject(p), /cinco secciones/);
 });

@@ -22,3 +22,7 @@ dialog{border:1px solid var(--line);border-radius:14px;width:570px;max-width:cal
 @media(max-width:1150px){.book-cover{min-height:310px}}
 @media(max-width:950px){.book-cover{min-height:280px}}
 @media(max-width:700px){.book-cover{min-height:230px}.book-cover .cover-subtitle{font-size:10px}.reader-prose h3{font-size:19px}.reader-tools>.reader-meta{gap:5px}#reader-sections{font-size:8px}}
+
+.activity-top{flex-wrap:wrap}#skip-active{margin-left:0}.reader-tools>div:not(.reader-meta){flex-wrap:wrap;justify-content:flex-end}.chapter-link.skipped{color:#9b7542}.chapter-link.skipped .chapter-indicator{border-color:#b68c51;border-radius:1px}.plan-card textarea{margin-top:12px;font:15px/1.8 var(--serif)}.plan-card>.helper{margin-top:12px}
+
+.chapter-description{font:italic 14px/1.7 var(--serif);color:var(--muted);margin-top:12px;max-width:650px}.compact-card .checkbox-label{margin-bottom:15px}.chapter-description-input{font-size:12px}

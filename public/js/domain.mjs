@@ -1,10 +1,17 @@
 import { BUNDLED_MANUAL_NAME, chapterBlocks, SECTIONS_PER_CHAPTER, MAX_SECTIONS, sectionCount } from './editorial.mjs';
 
 export const CHAPTERS = 10;
-export const WORDS = 2500;
+export const WORDS = 2300;
+export const MIN_WORDS = 2200;
+export const MAX_WORDS = 2400;
+export const PROLOGUE_WORDS = 800;
+export const PROLOGUE_MIN = 750;
+export const PROLOGUE_MAX = 850;
+export const BOOK_WORDS = CHAPTERS * WORDS + PROLOGUE_WORDS;
+export const MAX_ADJUSTMENTS = 3;
 export const BLOCKS = SECTIONS_PER_CHAPTER;
 export const BLOCK_WORDS = WORDS / BLOCKS;
-export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
+export const DEFAULT_MODEL = 'openai/gpt-5.4-mini';
 export const STORAGE_KEY = 'arje.escritor.v1';
 
 // Regla pública y compartida por el navegador y el servidor. Los números y
@@ -13,6 +20,8 @@ export function wordMatches(text = '') {
   return [...String(text).matchAll(/[\p{L}\p{N}]+(?:[’'\-][\p{L}\p{N}]+)*/gu)];
 }
 export function countWords(text = '') { return wordMatches(text).length; }
+export function acceptableChapterWords(count) { return count >= MIN_WORDS && count <= MAX_WORDS; }
+export function acceptablePrologueWords(count) { return count >= PROLOGUE_MIN && count <= PROLOGUE_MAX; }
 
 export function cleanText(text = '') {
   return String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
@@ -30,11 +39,13 @@ export function newProject(manual = '') {
   return {
     schemaVersion: 1, id: globalThis.crypto.randomUUID(),
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    title: '', subtitle: '', description: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 3,
+    title: '', subtitle: '', description: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 4, lengthPolicyVersion: 2,
     genre: 'Ensayo humanístico', audience: 'Público general interesado en el tema',
     variety: 'Español general, con sensibilidad al uso de Guatemala', treatment: 'Nosotros inclusivo',
     instructions: '', sources: '', opening: '', manual, manualName: BUNDLED_MANUAL_NAME,
-    editorialReview: true, plan: '', chapters: [],
+    editorialReview: true, applyKdp: true, plan: '', chapters: [], chapterDescriptions: Array(CHAPTERS).fill(''),
+    prologue: { text: '', stage: 'pending' },
+    bibliography: { text: '', stage: 'pending', needsSources: false },
     stats: { requests: 0, promptTokens: 0, completionTokens: 0, cost: 0, costReports: 0 }
   };
 }
@@ -51,17 +62,28 @@ export function initializeChapters(project) {
   if (project.manual.trim().length < 100) throw new Error('Cargue un manual de estilo de al menos 100 caracteres.');
   if (project.title.length > 240) throw new Error('El título no debe superar los 240 caracteres.');
   if (!project.chapters.length) project.chapters = toc.map((title, index) => ({
-    index, title, stage: 'draft', blocks: [], reviewIndex: 0, text: '', memory: '',
-    adjustmentAttempts: 0, edited: false, pendingExpansion: ''
+    index, title, description: project.chapterDescriptions[index] || '', stage: 'draft', blocks: [], reviewIndex: 0, text: '', memory: '',
+    adjustmentAttempts: 0, edited: false, pendingExpansion: '', skipped: false
   }));
   return project;
 }
 
 export function isComplete(chapter) {
-  return chapter.stage === 'complete' && countWords(chapter.text) === WORDS && sectionCount(chapter.text) <= MAX_SECTIONS;
+  return !chapter.skipped && chapter.stage === 'complete' && acceptableChapterWords(countWords(chapter.text)) && sectionCount(chapter.text) <= MAX_SECTIONS;
 }
 export function totalWords(project) { return project.chapters.reduce((sum, c) => sum + countWords(c.text), 0); }
 export function completeCount(project) { return project.chapters.filter(isComplete).length; }
+export function manuscriptWords(project) { return totalWords(project) + countWords(project.prologue?.text); }
+export function isBookComplete(project) {
+  return completeCount(project) === CHAPTERS && project.prologue?.stage === 'complete'
+    && acceptablePrologueWords(countWords(project.prologue.text)) && project.bibliography?.stage === 'complete';
+}
+export function skipChapter(project, index, skipped = true) {
+  if (!Number.isInteger(index) || !project.chapters[index]) throw new Error('Seleccione un capítulo.');
+  const chapter = project.chapters[index];
+  if (skipped && isComplete(chapter)) return false;
+  chapter.skipped = skipped; return true;
+}
 
 export function draftText(chapter) { return chapter.blocks.map(b => b.reviewed ?? b.draft).join('\n\n'); }
 
@@ -168,9 +190,14 @@ export function importProject(raw) {
   p.subtitle = string(raw.subtitle ?? '', 400, 'subtítulo');
   // Actualizar una sola vez el modelo predeterminado de versiones anteriores.
   // Las elecciones que se guarden a partir de esta versión se conservan.
-  if (raw.modelDefaultsVersion !== 3 && ['qwen/qwen3.8-27b', 'z-ai/glm-5.3-flash'].includes(p.model)) p.model = DEFAULT_MODEL;
+  if (raw.modelDefaultsVersion !== 4 && ['qwen/qwen3.8-27b', 'z-ai/glm-5.3-flash', 'nvidia/nemotron-3.5-super-vl:free'].includes(p.model)) p.model = DEFAULT_MODEL;
   if (!/^[\w.-]+\/[\w.\-:/]+$/u.test(p.model)) throw new Error('Identificador de modelo inválido.');
   p.editorialReview = raw.editorialReview !== false;
+  p.applyKdp = raw.applyKdp !== false;
+  if (raw.chapterDescriptions !== undefined) {
+    if (!Array.isArray(raw.chapterDescriptions) || raw.chapterDescriptions.length !== CHAPTERS) throw new Error('Descripciones de capítulos inválidas.');
+    p.chapterDescriptions = raw.chapterDescriptions.map(value => string(value, 1500, 'descripción de capítulo'));
+  }
   if (!Array.isArray(raw.chapters) || ![0, CHAPTERS].includes(raw.chapters.length)) throw new Error('El proyecto debe tener cero o diez capítulos.');
   p.chapters = raw.chapters.map((c, i) => {
     if (!c || c.index !== i || !['draft', 'review', 'adjust', 'remember', 'complete'].includes(c.stage)) throw new Error('Estado de capítulo inválido.');
@@ -180,13 +207,25 @@ export function importProject(raw) {
     const text = string(c.text, 80000, 'capítulo');
     const memory = string(c.memory, 3000, 'memoria');
     if (!Number.isInteger(c.reviewIndex) || c.reviewIndex < 0 || c.reviewIndex > blocks.length) throw new Error('Índice de revisión inválido.');
-    if (c.stage === 'complete' && (countWords(text) !== WORDS || !memory.trim())) throw new Error('Un capítulo completo debe tener 2500 palabras y una memoria de continuidad.');
+    const legacyLength = raw.lengthPolicyVersion !== 2 && c.stage === 'complete' && countWords(text) === 2500;
+    if (c.stage === 'complete' && ((!acceptableChapterWords(countWords(text)) && !legacyLength) || !memory.trim())) throw new Error('Un capítulo completo debe tener entre 2200 y 2400 palabras y una memoria de continuidad.');
     if (c.stage === 'complete' && sectionCount(text) > MAX_SECTIONS) throw new Error('Un capítulo completo no puede superar cinco secciones internas.');
-    return { index: i, title: string(c.title, 240, 'título de capítulo'), stage: c.stage, blocks,
-      reviewIndex: c.reviewIndex, text, memory, adjustmentAttempts: 0, edited: c.edited === true,
+    return { index: i, title: string(c.title, 240, 'título de capítulo'), description: string(raw.chapterDescriptions ? p.chapterDescriptions[i] : c.description ?? '', 1500, 'descripción de capítulo'), stage: legacyLength ? 'adjust' : c.stage, blocks,
+      reviewIndex: c.reviewIndex, text, memory: legacyLength ? '' : memory, adjustmentAttempts: 0, edited: c.edited === true, skipped: c.skipped === true,
       pendingExpansion: string(c.pendingExpansion ?? '', 24000, 'ampliación pendiente') };
   });
+  if (raw.prologue !== undefined) {
+    if (!raw.prologue || !['pending', 'adjust', 'complete'].includes(raw.prologue.stage)) throw new Error('Estado de prólogo inválido.');
+    p.prologue = { text: string(raw.prologue.text, 24000, 'prólogo'), stage: raw.prologue.stage };
+    if (p.prologue.stage === 'complete' && !acceptablePrologueWords(countWords(p.prologue.text))) throw new Error('El prólogo debe tener entre 750 y 850 palabras.');
+  }
+  if (raw.bibliography !== undefined) {
+    if (!raw.bibliography || !['pending', 'complete'].includes(raw.bibliography.stage)) throw new Error('Estado de fuentes inválido.');
+    p.bibliography = { text: string(raw.bibliography.text, 24000, 'fuentes consultadas'), stage: raw.bibliography.stage, needsSources: raw.bibliography.needsSources === true };
+    if (p.bibliography.stage === 'complete' && !p.bibliography.text.trim()) throw new Error('El apartado de fuentes no puede estar vacío si se marca como completo.');
+  }
   if (p.chapters.length) {
+    p.chapterDescriptions = p.chapters.map(c => c.description);
     const titles = parseToc(p.tocText);
     if (titles.length !== CHAPTERS || p.chapters.some((c, i) => c.title !== titles[i])) throw new Error('Los capítulos no corresponden al índice.');
     initializeChapters(p);
