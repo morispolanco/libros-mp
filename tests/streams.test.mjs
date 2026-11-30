@@ -36,12 +36,13 @@ test('OpenRouter: rechaza límite de tokens, error en pleno flujo y conexión co
 });
 test('el destino de la API es fijo y los errores no filtran contenido del proveedor', async () => {
   let captured;
-  await assert.rejects(requestCompletion({ apiKey: 'prueba', model: 'qwen/qwen3.8-27b', messages: [], maxTokens: 100,
+  await assert.rejects(requestCompletion({ apiKey: 'prueba', model: 'z-ai/glm-5.3-flash', messages: [], maxTokens: 100,
     fetcher: async (url, init) => { captured = { url, init }; return new Response('secreto del proveedor', { status: 401 }); }
   }), /rechazó la clave/);
   assert.equal(captured.url, 'https://openrouter.ai/api/v1/chat/completions');
   assert.equal(captured.init.headers.Authorization, 'Bearer prueba');
   assert.equal(JSON.parse(captured.init.body).stream, true);
+  assert.equal(JSON.parse(captured.init.body).model, 'z-ai/glm-5.3-flash');
 });
 test('el navegador acepta NDJSON fragmentado únicamente con confirmación final', async () => {
   const content = [{ type: 'start' }, { type: 'token', text: 'La razón ' }, { type: 'token', text: 'importa.' },

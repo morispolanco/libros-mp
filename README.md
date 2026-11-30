@@ -2,7 +2,9 @@
 
 Aplicación web en español para desarrollar un libro a partir de un **título y una tabla de contenidos de diez capítulos**. Cada capítulo se comprueba contra un objetivo exacto de **2500 palabras de cuerpo**, para un total de **25 000 palabras**. Incluye el **Manual de estilo de Moris Polanco v1.4 completo**, sin resumir ni modificar el archivo original.
 
-El modelo predeterminado es **Qwen 3.8 27B**, con el identificador de OpenRouter `qwen/qwen3.8-27b`. El usuario puede comprobar su disponibilidad actual o introducir otro identificador. La aplicación no sustituye un modelo por otro de manera automática.
+El modelo predeterminado es **GLM 5.3 Flash**, con el identificador de OpenRouter `z-ai/glm-5.3-flash`. El usuario puede comprobar su disponibilidad actual o introducir otro identificador. La generación utiliza el modelo seleccionado.
+
+Al abrir un proyecto de la primera versión que conserve el modelo predeterminado anterior, se actualiza una sola vez a GLM 5.3 Flash. Se conserva todo el manuscrito. Las elecciones de modelo guardadas a partir de esta versión se respetan.
 
 ## Desplegar desde GitHub en Vercel
 
@@ -47,7 +49,7 @@ No abra `public/index.html` directamente como un archivo: la aplicación necesit
 1. Introduzca el título y los **diez títulos de capítulo, uno por línea**. Puede pegar un índice numerado; no incluya subtítulos en líneas adicionales.
 2. Si lo desea, indique autor, género, lector, variedad del español, tratamiento, enfoque y fuentes. Puede aportar un primer párrafo propio.
 3. Consulte el manual integrado. Puede editarlo o importar un archivo `.md` o `.txt` antes de empezar. El archivo original está en `public/manual-estilo.md`.
-4. Conecte OpenRouter y elija **Qwen 3.8 27B**. La comprobación usa la clave actual y consulta el catálogo en vivo. Si el modelo no aparece, la aplicación lo comunica y conserva la elección hasta que el usuario la cambie.
+4. Conecte OpenRouter y elija **GLM 5.3 Flash**. La comprobación usa la clave actual y consulta el catálogo en vivo. Si el modelo no aparece, la aplicación lo comunica y conserva la elección hasta que el usuario la cambie.
 5. Pulse **Escribir mi libro**. Se preparará un plan editorial para los diez capítulos.
 6. Cada capítulo se redacta en cuatro bloques de unas 625 palabras; por defecto, cada bloque pasa después por una revisión editorial con el manual completo. Si falta desarrollo, se solicita una ampliación.
 7. La aplicación cuenta el texto realmente recibido. Reescribe el final cuando sobra o falta extensión. Solo declara el capítulo completo si tiene exactamente 2500 palabras y se ha guardado su memoria de continuidad.
@@ -123,4 +125,4 @@ server.mjs            Servidor local equivalente
 vercel.json           Configuración de despliegue y cabeceras
 ```
 
-Documentación de referencia: [OpenRouter: modelo](https://openrouter.ai/qwen/qwen3.8-27b), [streaming](https://openrouter.ai/docs/api/reference/streaming), [clave actual](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key), [duración de funciones Vercel](https://vercel.com/docs/functions/configuring-functions/duration).
+Documentación de referencia: [OpenRouter: modelo](https://openrouter.ai/z-ai/glm-5.3-flash), [streaming](https://openrouter.ai/docs/api/reference/streaming), [clave actual](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key), [duración de funciones Vercel](https://vercel.com/docs/functions/configuring-functions/duration).

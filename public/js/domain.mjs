@@ -2,7 +2,7 @@ export const CHAPTERS = 10;
 export const WORDS = 2500;
 export const BLOCKS = 4;
 export const BLOCK_WORDS = WORDS / BLOCKS;
-export const DEFAULT_MODEL = 'qwen/qwen3.8-27b';
+export const DEFAULT_MODEL = 'z-ai/glm-5.3-flash';
 export const STORAGE_KEY = 'arje.escritor.v1';
 
 // Regla pública y compartida por el navegador y el servidor. Los números y
@@ -28,7 +28,7 @@ export function newProject(manual = '') {
   return {
     schemaVersion: 1, id: globalThis.crypto.randomUUID(),
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    title: '', author: '', tocText: '', model: DEFAULT_MODEL,
+    title: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 2,
     genre: 'Ensayo humanístico', audience: 'Público general interesado en el tema',
     variety: 'Español general, con sensibilidad al uso de Guatemala', treatment: 'Nosotros inclusivo',
     instructions: '', sources: '', opening: '', manual, manualName: 'Manual de Moris Polanco · v1.4',
@@ -120,6 +120,9 @@ export function importProject(raw) {
     opening: 4000, manual: 80000, manualName: 240, plan: 16000 })) {
     p[key] = string(raw[key], max, key);
   }
+  // Actualizar una sola vez el modelo predeterminado de la primera versión.
+  // Las elecciones que se guarden a partir de esta versión se conservan.
+  if (raw.modelDefaultsVersion !== 2 && p.model === 'qwen/qwen3.8-27b') p.model = DEFAULT_MODEL;
   if (!/^[\w.-]+\/[\w.\-:/]+$/u.test(p.model)) throw new Error('Identificador de modelo inválido.');
   p.editorialReview = raw.editorialReview !== false;
   if (!Array.isArray(raw.chapters) || ![0, CHAPTERS].includes(raw.chapters.length)) throw new Error('El proyecto debe tener cero o diez capítulos.');

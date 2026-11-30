@@ -15,7 +15,7 @@ test('API HTTP: autenticación, validación, streaming y catálogo sin exponer l
   globalThis.fetch = async (url, options) => {
     calls.push({ url, options });
     if (url.endsWith('/key')) return Response.json({ data: { limit_remaining: 12 } });
-    if (url.endsWith('/models')) return Response.json({ data: [{ id: 'qwen/qwen3.8-27b', name: 'Qwen' }] });
+    if (url.endsWith('/models')) return Response.json({ data: [{ id: 'z-ai/glm-5.3-flash', name: 'GLM 5.3 Flash' }] });
     return new Response('data: {"choices":[{"delta":{"content":"Texto de prueba."}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
   };
   assert.equal((await originalFetch(base + '/api/generate')).status, 405);
@@ -25,13 +25,13 @@ test('API HTTP: autenticación, validación, streaming y catálogo sin exponer l
   assert.equal(invalid.status, 400); assert.equal(calls.length, 0);
   const cross = await originalFetch(base + '/api/generate', { method: 'POST', headers: { ...headers, Origin: 'https://otro-sitio.example' }, body: '{}' });
   assert.equal(cross.status, 403);
-  const project = { title: 'Prueba', author: '', model: 'qwen/qwen3.8-27b', toc: Array.from({ length: 10 }, (_, i) => `Título ${i}`), manual: 'Manual completo. '.repeat(20), genre: 'Ensayo', audience: 'General', variety: 'Español', treatment: 'Nosotros' };
+  const project = { title: 'Prueba', author: '', model: 'z-ai/glm-5.3-flash', toc: Array.from({ length: 10 }, (_, i) => `Título ${i}`), manual: 'Manual completo. '.repeat(20), genre: 'Ensayo', audience: 'General', variety: 'Español', treatment: 'Nosotros' };
   const response = await originalFetch(base + '/api/generate', { method: 'POST', headers, body: JSON.stringify({ action: 'plan', project }) });
   const content = await response.text();
   assert.equal(response.status, 200); assert.match(response.headers.get('content-type'), /ndjson/);
   assert.ok(content.includes('Texto de prueba.')); assert.ok(content.includes('"type":"done"'));
   assert.ok(!content.includes(key)); assert.equal(response.headers.get('cache-control'), 'no-store, no-transform');
   const catalog = await originalFetch(base + '/api/models', { headers });
-  const data = await catalog.json(); assert.equal(data.models[0].id, 'qwen/qwen3.8-27b');
+  const data = await catalog.json(); assert.equal(data.models[0].id, 'z-ai/glm-5.3-flash');
   assert.equal(data.remaining, 12); assert.ok(!JSON.stringify(data).includes(key));
 });

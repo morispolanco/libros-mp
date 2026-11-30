@@ -27,6 +27,9 @@ test('la copia JSON conserva la identidad y descarta propiedades extrañas y cla
   assert.equal(copy.id, p.id); assert.equal(copy.createdAt, p.createdAt);
   assert.equal(copy.manual, p.manual); assert.equal(copy.apiKey, undefined);
   assert.ok(!projectJSON(p).includes('CLAVE-QUE-NO-DEBE-EXPORTARSE'));
+  const legacy = { ...p, model: 'qwen/qwen3.8-27b' }; delete legacy.modelDefaultsVersion;
+  assert.equal(importProject(legacy).model, 'z-ai/glm-5.3-flash');
+  assert.equal(importProject({ ...p, model: 'qwen/qwen3.8-27b' }).model, 'qwen/qwen3.8-27b');
 });
 test('rechaza estados de finalización falsos e índices de revisión inválidos', () => {
   const p = fixture(); initializeChapters(p);
