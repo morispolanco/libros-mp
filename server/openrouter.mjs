@@ -3,9 +3,32 @@ import { HttpError } from './http.mjs';
 
 export const API_BASE = 'https://openrouter.ai/api/v1';
 
-export function providerError(status) {
+function errorText(details = {}) {
+  const error = details?.error ?? details;
+  const values = [error?.message, error?.param, error?.type, error?.error_type];
+  const raw = error?.metadata?.raw;
+  if (typeof raw === 'string') {
+    try {
+      const data = JSON.parse(raw); const inner = data.error ?? data;
+      values.push(inner.message, inner.param, inner.type);
+    } catch { values.push(raw); }
+  }
+  return values.filter(v => typeof v === 'string').join(' ').slice(0, 16000);
+}
+
+function parameterNames(text) {
+  return ['reasoning', 'thinking', 'reasoning_effort', 'temperature', 'stream_options']
+    .filter(name => new RegExp(`\\b${name}\\b`, 'i').test(text));
+}
+
+function optionalParameterRejection(details) {
+  const text = errorText(details);
+  return parameterNames(text).length > 0 && /not (?:supported|allowed|permitted)|unsupported|unknown|unexpected|unrecognized|extra (?:field|input)|cannot be disabled|must be enabled/i.test(text);
+}
+
+export function providerError(status, details = {}) {
   const messages = {
-    400: 'OpenRouter rechazó los parámetros. Compruebe que el modelo admite texto y esta configuración.',
+    400: 'OpenRouter rechazó la solicitud (HTTP 400). Consulte el detalle del proveedor en Actividad de OpenRouter.',
     401: 'OpenRouter rechazó la clave. Revísela en Conexión.',
     402: 'La clave de OpenRouter no tiene saldo suficiente o alcanzó su límite de gasto.',
     403: 'La cuenta o el proveedor no permiten esta solicitud. Revise las restricciones en OpenRouter.',
@@ -15,7 +38,25 @@ export function providerError(status) {
     502: 'El proveedor no pudo completar la respuesta. Puede reanudar.',
     503: 'No hay un proveedor disponible para el modelo seleccionado. Puede intentarlo más tarde.'
   };
-  return new HttpError(status >= 400 && status <= 599 ? status : 502, messages[status] ?? 'OpenRouter no pudo completar la solicitud. Puede reanudar.');
+  let message = messages[status] ?? 'OpenRouter no pudo completar la solicitud. Puede reanudar.';
+  if (status === 429 && /daily|per.day|24.hour|24h/i.test(errorText(details))) {
+    message = 'Se alcanzó la cuota diaria de solicitudes gratuitas de OpenRouter. El avance se conserva; reanude cuando se restablezca la cuota de su cuenta.';
+  }
+  if (status === 400) {
+    const text = errorText(details), names = parameterNames(text);
+    // Solo se muestran categorías y nombres conocidos; nunca el error crudo,
+    // que puede contener claves o fragmentos del manuscrito.
+    if (/context.{0,35}(?:length|limit|exceed)|maximum context|too many tokens|input.{0,25}(?:too long|limit)/i.test(text)) {
+      message = 'OpenRouter rechazó la solicitud porque supera el contexto del proveedor (HTTP 400). Reduzca los materiales adicionales o seleccione un modelo con mayor contexto.';
+    } else if (names.length) {
+      message = `El proveedor rechazó la configuración de estos parámetros: ${names.join(', ')} (HTTP 400). Consulte Actividad de OpenRouter para comprobar las restricciones del proveedor.`;
+    } else if (/max[_ -]?(?:output[_ -]?|completion[_ -]?)?tokens|output.{0,15}(?:limit|budget)/i.test(text)) {
+      message = 'El proveedor rechazó el límite de tokens de salida (HTTP 400). Consulte el límite admitido por el proveedor en OpenRouter.';
+    } else if (/messages|system.{0,20}(?:role|message)/i.test(text)) {
+      message = 'El proveedor rechazó el formato de los mensajes (HTTP 400). Consulte sus requisitos en Actividad de OpenRouter.';
+    }
+  }
+  return new HttpError(status >= 400 && status <= 599 ? status : 502, message);
 }
 
 export async function* normalizeCompletion(stream) {
@@ -27,8 +68,9 @@ export async function* normalizeCompletion(stream) {
     let event;
     try { event = JSON.parse(data); }
     catch { throw new HttpError(502, 'El proveedor devolvió un evento ilegible; el bloque no se guardó.'); }
-    if (event.error) throw providerError(Number(event.error.code) || 502);
     const choice = event.choices?.[0];
+    const error = event.error ?? choice?.error;
+    if (error) throw providerError(Number(error.code) || 502, error);
     if (choice?.finish_reason) finishReason = choice.finish_reason;
     if (['error', 'content_filter'].includes(finishReason)) throw new HttpError(502, 'El proveedor interrumpió la respuesta; el bloque no se guardó.');
     const content = choice?.delta?.content;
@@ -52,13 +94,30 @@ export async function* normalizeCompletion(stream) {
 }
 
 export async function requestCompletion({ apiKey, model, messages, maxTokens, signal, fetcher = fetch }) {
-  const response = await fetcher(`${API_BASE}/chat/completions`, {
+  const glm53 = /^z-ai\/glm-5\.3(?:[-:/]|$)/i.test(model);
+  const nemotron35 = /^nvidia\/nemotron-3\.5-super-vl(?::|$)/i.test(model);
+  // GLM 5.3 Flash siempre razona. Su presupuesto debe cubrir también esos
+  // tokens: no se puede conservar enabled:false de modelos anteriores.
+  const body = { model, messages, max_tokens: glm53 ? Math.max(8192, maxTokens + 4096) : maxTokens,
+    temperature: 0.65, stream: true, stream_options: { include_usage: true },
+    ...(glm53 ? { reasoning: { effort: 'low', exclude: true } }
+      : nemotron35 ? { reasoning: { enabled: false, exclude: true } } : {}) };
+  const send = payload => fetcher(`${API_BASE}/chat/completions`, {
     method: 'POST', signal,
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'Arje - Escritor de libros' },
-    body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.65,
-      stream: true, stream_options: { include_usage: true }, reasoning: { enabled: false, exclude: true } })
+    body: JSON.stringify(payload)
   });
-  if (!response.ok) { await response.body?.cancel(); throw providerError(response.status); }
+  let response = await send(body);
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({}));
+    if (response.status !== 400 || !optionalParameterRejection(details)) throw providerError(response.status, details);
+    signal?.throwIfAborted();
+    // Un solo reintento antes de generar texto, con el mismo modelo y la
+    // petición mínima. No se reintentan errores de saldo, contexto ni streaming.
+    response = await send({ model, messages,
+      max_tokens: nemotron35 ? Math.max(8192, body.max_tokens + 4096) : body.max_tokens, stream: true });
+    if (!response.ok) throw providerError(response.status, await response.json().catch(() => ({})));
+  }
   if (!response.body) throw new HttpError(502, 'OpenRouter devolvió una respuesta vacía.');
   return response.body;
 }

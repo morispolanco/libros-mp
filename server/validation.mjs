@@ -13,6 +13,7 @@ export function validatePayload(raw) {
   if (!/^[\w.-]+\/[\w.\-:/]+$/u.test(model)) throw new HttpError(400, 'Use el identificador proveedor/modelo de OpenRouter.');
   if (!Array.isArray(p.toc) || p.toc.length !== 10) throw new HttpError(400, 'Se requieren diez capítulos.');
   const project = { model, title: text(p.title, 1, 240, 'título'), author: text(p.author ?? '', 0, 160, 'autor'),
+    description: text(p.description ?? '', 0, 10000, 'descripción'),
     toc: p.toc.map(t => text(t, 1, 240, 'índice')),
     manual: text(p.manual, 100, 80000, 'manual'), genre: text(p.genre, 1, 160, 'género'),
     audience: text(p.audience, 1, 2000, 'lector'), variety: text(p.variety, 1, 200, 'variedad'),

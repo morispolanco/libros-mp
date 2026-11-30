@@ -1,11 +1,11 @@
-import { newProject, importProject, projectJSON, STORAGE_KEY, DEFAULT_MODEL, CHAPTERS, WORDS,
+import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS, WORDS,
   parseToc, countWords, totalWords, completeCount, isComplete, editorialFlags } from './domain.mjs';
 import { runBook } from './engine.mjs';
 import { streamCompletion } from './transport.mjs';
 import { slug, plainBook, createDocx, downloadFile } from './exports.mjs';
 
 const $ = id => document.getElementById(id);
-const formFields = { title: 'book-title', author: 'book-author', tocText: 'book-toc', genre: 'book-genre',
+const formFields = { title: 'book-title', description: 'book-description', author: 'book-author', tocText: 'book-toc', genre: 'book-genre',
   audience: 'book-audience', variety: 'book-variety', treatment: 'book-treatment', instructions: 'book-instructions',
   sources: 'book-sources', opening: 'book-opening' };
 let project = newProject(), defaultManual = '', apiKey = '', validatedKey = '', validatedModel = '';
@@ -150,18 +150,27 @@ function renderAll() { renderMeta(); renderReader(); }
 
 function openConnection() {
   $('api-key').value = apiKey;
-  $('model-select').value = project.model === DEFAULT_MODEL ? DEFAULT_MODEL : 'custom';
-  $('custom-model').value = project.model === DEFAULT_MODEL ? '' : project.model;
+  const known = [...$('model-select').options].some(option => option.value === project.model);
+  $('model-select').value = known ? project.model : 'custom';
+  $('custom-model').value = known ? '' : project.model;
   $('custom-model-field').hidden = $('model-select').value !== 'custom';
+  updateModelInfo();
   $('connection-result').textContent = '';
   $('connection-dialog').showModal();
 }
 function connectionValues() {
   const key = $('api-key').value.trim();
-  const model = $('model-select').value === 'custom' ? $('custom-model').value.trim() : DEFAULT_MODEL;
+  const model = $('model-select').value === 'custom' ? $('custom-model').value.trim() : $('model-select').value;
   if (key.length < 16 || key.length > 512 || /\s/.test(key)) throw new Error('Introduzca una clave de API de OpenRouter.');
   if (!/^[\w.-]+\/[\w.\-:/]+$/u.test(model)) throw new Error('Use el identificador exacto proveedor/modelo.');
   return { key, model };
+}
+function updateModelInfo() {
+  const model = $('model-select').value;
+  $('model-info').textContent = model.endsWith(':free')
+    ? 'Modelo gratuito sujeto a las cuotas de su cuenta. Un libro con revisión requiere al menos 91 solicitudes; puede pausar y reanudar.'
+    : model === 'custom' ? 'Use un modelo que genere texto. Los modelos Embed y Rerank no redactan libros.'
+      : 'GLM 5.3 Flash utiliza el saldo de su cuenta de OpenRouter.';
 }
 function showConnectionResult(message, error = false) {
   $('connection-result').textContent = message; $('connection-result').classList.toggle('error', error);
@@ -178,7 +187,9 @@ async function testConnection() {
     validatedKey = key; validatedModel = model;
     const million = price => Number.isFinite(Number(price)) ? `$${(Number(price) * 1e6).toFixed(3)}` : 'sin datos';
     $('model-info').textContent = `${found.name} · Entrada ${million(found.inputPrice)} / salida ${million(found.outputPrice)} por millón de tokens. Tarifas de catálogo variables.`;
-    showConnectionResult(`Conexión comprobada. Modelo disponible.${typeof data.remaining === 'number' ? ` Límite restante de la clave: USD ${data.remaining.toFixed(2)}.` : ''}`);
+    const quota = model.endsWith(':free') && typeof data.freeDaily?.remaining === 'number'
+      ? ` Solicitudes gratuitas restantes en la cuota diaria: ${data.freeDaily.remaining}${typeof data.freeDaily.limit === 'number' ? ` de ${data.freeDaily.limit}` : ''}.` : '';
+    showConnectionResult(`Conexión comprobada. Modelo disponible.${quota}${!model.endsWith(':free') && typeof data.remaining === 'number' ? ` Límite restante de la clave: USD ${data.remaining.toFixed(2)}.` : ''}`);
   } catch (error) { showConnectionResult(error.message, true); }
   finally { checking = false; $('test-connection').disabled = false; }
 }
@@ -260,7 +271,7 @@ $('book-form').addEventListener('submit', e => { e.preventDefault(); startBook()
 $('resume').addEventListener('click', startBook);
 $('pause').addEventListener('click', () => controller?.abort());
 $('connection-open').addEventListener('click', () => { pendingStart = false; openConnection(); });
-$('model-select').addEventListener('change', () => { $('custom-model-field').hidden = $('model-select').value !== 'custom'; });
+$('model-select').addEventListener('change', () => { $('custom-model-field').hidden = $('model-select').value !== 'custom'; updateModelInfo(); });
 $('test-connection').addEventListener('click', testConnection);
 $('save-connection').addEventListener('click', useConnection);
 $('toggle-key').addEventListener('click', () => {

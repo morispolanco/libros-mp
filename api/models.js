@@ -15,6 +15,10 @@ export default async function handler(req, res) {
     const models = (catalog.data ?? []).filter(m => !m.architecture?.output_modalities || m.architecture.output_modalities.includes('text'))
       .map(m => ({ id: m.id, name: m.name, context: m.context_length,
         inputPrice: m.pricing?.prompt, outputPrice: m.pricing?.completion }));
-    json(res, 200, { models, remaining: key.data?.limit_remaining ?? null });
+    const daily = key.data?.free_model_daily_requests;
+    const freeDaily = daily ? Object.fromEntries(['used', 'limit', 'remaining']
+      .filter(k => typeof daily[k] === 'number' && Number.isFinite(daily[k]) && daily[k] >= 0)
+      .map(k => [k, daily[k]])) : null;
+    json(res, 200, { models, remaining: key.data?.limit_remaining ?? null, freeDaily });
   } catch (error) { json(res, error.status ?? 502, { error: publicError(error) }); }
 }

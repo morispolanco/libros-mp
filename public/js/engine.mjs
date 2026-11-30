@@ -9,7 +9,7 @@ function acceptText(text, max = 80000) {
 }
 
 export function requestProject(p) {
-  return Object.fromEntries(['title', 'author', 'model', 'genre', 'audience', 'variety', 'treatment',
+  return Object.fromEntries(['title', 'description', 'author', 'model', 'genre', 'audience', 'variety', 'treatment',
     'instructions', 'sources', 'opening', 'manual', 'plan'].map(key => [key, p[key]]).concat([['toc', parseToc(p.tocText)]]));
 }
 

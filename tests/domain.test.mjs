@@ -23,13 +23,19 @@ test('admite un índice numerado y exige diez títulos distintos', () => {
 });
 test('la copia JSON conserva la identidad y descarta propiedades extrañas y claves', () => {
   const p = fixture(); p.apiKey = 'CLAVE-QUE-NO-DEBE-EXPORTARSE';
+  p.description = 'Un ensayo sobre cómo corregimos nuestras ideas a partir de la experiencia.';
   const copy = importProject(JSON.parse(projectJSON(p)));
   assert.equal(copy.id, p.id); assert.equal(copy.createdAt, p.createdAt);
   assert.equal(copy.manual, p.manual); assert.equal(copy.apiKey, undefined);
+  assert.equal(copy.description, p.description);
   assert.ok(!projectJSON(p).includes('CLAVE-QUE-NO-DEBE-EXPORTARSE'));
   const legacy = { ...p, model: 'qwen/qwen3.8-27b' }; delete legacy.modelDefaultsVersion;
-  assert.equal(importProject(legacy).model, 'z-ai/glm-5.3-flash');
+  assert.equal(importProject(legacy).model, 'nvidia/nemotron-3.5-super-vl:free');
+  assert.equal(importProject({ ...p, model: 'z-ai/glm-5.3-flash', modelDefaultsVersion: 2 }).model, 'nvidia/nemotron-3.5-super-vl:free');
+  assert.equal(importProject({ ...p, model: 'z-ai/glm-5.3-flash' }).model, 'z-ai/glm-5.3-flash');
   assert.equal(importProject({ ...p, model: 'qwen/qwen3.8-27b' }).model, 'qwen/qwen3.8-27b');
+  const previous = { ...p }; delete previous.description;
+  assert.equal(importProject(previous).description, '');
 });
 test('rechaza estados de finalización falsos e índices de revisión inválidos', () => {
   const p = fixture(); initializeChapters(p);

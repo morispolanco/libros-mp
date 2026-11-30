@@ -8,6 +8,7 @@ import { validatePayload } from '../server/validation.mjs';
 const words = n => Array.from({ length: n }, (_, i) => i % 25 === 24 ? 'criterio.' : 'razón').join(' ');
 function project() {
   const p = newProject('MANUAL ÍNTEGRO DE PRUEBA. '.repeat(12)); p.title = 'El criterio';
+  p.description = 'Una defensa del pensamiento crítico a partir de problemas cotidianos.';
   p.tocText = Array.from({ length: 10 }, (_, i) => `Capítulo ${i + 1}: Pregunta ${i + 1}`).join('\n');
   return p;
 }
@@ -22,7 +23,9 @@ test('flujo completo: diez capítulos, 25 000 palabras, revisión y continuidad'
   const p = project(), calls = []; let saves = 0;
   await runBook(p, { complete: async data => {
     calls.push(data); const valid = validatePayload(data);
-    assert.ok(buildMessages(valid)[0].content.includes(p.manual.trim()));
+    const messages = buildMessages(valid);
+    assert.ok(messages[0].content.includes(p.manual.trim()));
+    assert.ok(messages[1].content.includes(p.description));
     return mock(data);
   }, checkpoint: () => { saves++; } });
   assert.equal(completeCount(p), 10); assert.equal(totalWords(p), 25000);
