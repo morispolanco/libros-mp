@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#64283e">
+  <meta name="description" content="Escriba un libro de diez capítulos siguiendo su manual de estilo. Un taller editorial con OpenRouter, revisión y exportación a Word.">
+  <title>Arjé · Taller de libros</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+  <aside class="sidebar" aria-label="Navegación del taller">
+    <a class="brand" href="/" aria-label="Arjé, inicio"><span class="brand-mark">a.</span><span>arjé<span class="brand-caption">TALLER DE LIBROS</span></span></a>
+    <div class="sidebar-divider"></div>
+    <p class="eyebrow side-label">SU ESPACIO DE ESCRITURA</p>
+    <nav class="main-nav" aria-label="Secciones">
+      <button class="nav-item active" data-tab="project" aria-current="page"><span class="nav-icon">▤</span> Proyecto <span class="nav-index">01</span></button>
+      <button class="nav-item" data-tab="manuscript"><span class="nav-icon">▧</span> Manuscrito <span class="nav-index">02</span></button>
+      <button class="nav-item" data-tab="manual"><span class="nav-icon">¶</span> Manual de estilo <span class="nav-index">03</span></button>
+    </nav>
+    <section class="sidebar-chapters" aria-label="Capítulos del libro">
+      <div class="side-chapter-heading"><p class="eyebrow">LOS DIEZ CAPÍTULOS</p><span id="side-completed">0/10</span></div>
+      <div id="chapter-list" class="chapter-list"></div>
+    </section>
+    <div class="sidebar-bottom"><span class="green-dot"></span><span id="save-status">Guardado en este navegador</span><p>Una idea. Diez capítulos.<br>Una voz propia.</p></div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb">Biblioteca de trabajo <span>/</span> <strong id="breadcrumb-title">Nuevo libro</strong></div>
+      <div class="topbar-actions"><button id="new-book" class="button subtle small">+ Nuevo libro</button><button id="connection-open" class="button connection small"><span class="connection-dot"></span><span id="connection-label">Conectar OpenRouter</span></button></div>
+    </header>
+    <main id="main">
+      <section id="panel-project" class="tab-panel">
+        <div class="page-heading"><div><p class="eyebrow accent">DE LA IDEA AL MANUSCRITO</p><h1>Su próximo libro<br>empieza aquí<span class="accent">.</span></h1><p class="intro">Dé forma a su idea con un índice. El taller desarrolla el libro<br class="desktop-break"> siguiendo su manual de estilo, capítulo a capítulo.</p></div><div class="heading-note"><span>10</span><p>capítulos para<br>desarrollar una idea</p></div></div>
+        <div class="project-grid">
+          <form id="book-form" class="project-form">
+            <section class="card form-card">
+              <div class="card-title"><span class="step">01</span><div><h2>El punto de partida</h2><p>El título y el lector orientan la escritura.</p></div></div>
+              <label for="book-title">Título del libro <span class="required">*</span></label><input id="book-title" name="title" maxlength="240" placeholder="La idea que merece un libro" required autocomplete="off" data-config>
+              <div class="field-grid"><div><label for="book-author">Nombre del autor <span class="optional">Opcional</span></label><input id="book-author" name="author" maxlength="160" placeholder="Nombre que aparecerá en el libro" data-config></div><div><label for="book-genre">Género</label><select id="book-genre" name="genre" data-config><option>Ensayo humanístico</option><option>Divulgación</option><option>Libro práctico</option><option>Texto académico</option><option>Novela</option></select></div></div>
+              <label for="book-audience">¿A quién va dirigido?</label><input id="book-audience" name="audience" maxlength="2000" placeholder="Público general interesado en el tema" data-config>
+            </section>
+            <section class="card form-card">
+              <div class="card-title"><span class="step">02</span><div><h2>La estructura del libro</h2><p>Escriba los diez títulos, uno por línea.</p></div><span id="toc-count" class="count-badge">0 de 10</span></div>
+              <label for="book-toc" class="sr-only">Tabla de contenidos: diez títulos, uno por línea</label>
+              <textarea id="book-toc" name="tocText" class="toc-input" rows="12" maxlength="4000" spellcheck="true" placeholder="1. El problema que nos reúne&#10;2. Lo que damos por supuesto&#10;3. Una mirada a los orígenes&#10;4. Las ideas en disputa&#10;5. La experiencia concreta&#10;6. Lo que explica la teoría&#10;7. Objeciones y dificultades&#10;8. Otros caminos posibles&#10;9. Una propuesta razonada&#10;10. Lo que queda por hacer" required aria-describedby="toc-hint" data-config></textarea>
+              <div class="field-footer"><span id="toc-hint">Puede pegar un índice numerado o sin numerar.</span><button id="load-example" type="button" class="text-button" data-config>Cargar un ejemplo ↗</button></div>
+            </section>
+            <section class="card form-card compact-card">
+              <div class="card-title"><span class="step">03</span><div><h2>La voz del libro</h2><p id="manual-caption">Manual de Moris Polanco · versión 1.4</p></div><span class="tag"><span class="green-dot"></span> Integrado</span></div>
+              <div class="manual-summary"><span class="pilcrow">¶</span><p>Precisión léxica, prosa sobria y ritmo natural. El manual completo acompaña cada solicitud de redacción y revisión.</p><button type="button" class="text-button" data-tab="manual">Ver manual ↗</button></div>
+              <details class="advanced"><summary>Personalizar la escritura <span>+</span></summary><div class="advanced-content">
+                <div class="field-grid"><div><label for="book-variety">Variedad del español</label><input id="book-variety" name="variety" maxlength="200" data-config></div><div><label for="book-treatment">Tratamiento</label><select id="book-treatment" name="treatment" data-config><option>Nosotros inclusivo</option><option>Usted</option><option>Tú</option><option>Vos</option><option>Impersonal</option><option>Tercera persona narrativa</option></select></div></div>
+                <label for="book-instructions">Indicaciones adicionales</label><textarea id="book-instructions" name="instructions" rows="3" maxlength="10000" placeholder="Tesis central, enfoque, límites del tema, tipo de ejemplos…" data-config></textarea>
+                <label for="book-opening">Primer párrafo del autor <span class="optional">Opcional</span></label><textarea id="book-opening" name="opening" rows="3" maxlength="4000" placeholder="Si ya tiene un arranque, se usará al principio del capítulo 1." data-config></textarea>
+                <label for="book-sources">Fuentes y materiales de referencia <span class="optional">Opcional</span></label><textarea id="book-sources" name="sources" rows="5" maxlength="20000" placeholder="Pegue extractos comprobados con autor, obra y página, o datos con su fuente. Una dirección web por sí sola no se consulta." data-config></textarea><p class="helper">Las referencias pendientes aparecerán como [verificar fuente]. Revise datos y citas antes de publicar.</p>
+                <label class="checkbox-label"><input id="editorial-review" type="checkbox" checked data-config><span>Revisar cada bloque con el manual antes de ajustar la extensión.</span></label>
+              </div></details>
+            </section>
+            <p id="locked-note" class="helper" hidden>La configuración está vinculada a este manuscrito. Para desarrollar otro título o índice, cree un nuevo libro y conserve antes una copia del proyecto.</p>
+            <div class="generate-row"><div><span class="green-dot"></span><span id="ready-label">Su idea, con una estructura completa</span><p>10 capítulos · 2500 palabras cada uno</p></div><button type="submit" id="generate" class="button primary">Escribir mi libro <span>→</span></button></div>
+          </form>
+          <aside class="project-aside" aria-label="Vista del proyecto">
+            <div class="book-cover" aria-label="Vista de la portada"><div class="cover-top"><span>ARJÉ</span><span>EDICIÓN DE TRABAJO</span></div><div class="cover-ornament">✳</div><h2 id="cover-title">El comienzo<br>de una idea</h2><p id="cover-author">Un libro por escribir</p><div class="cover-bottom"><span>UNA VOZ PROPIA</span><span>01 — 10</span></div></div>
+            <div class="format-card"><p class="eyebrow">EL FORMATO DE SU LIBRO</p><div class="format-line"><span>Capítulos</span><strong>10</strong></div><div class="format-line"><span>Palabras por capítulo</span><strong>2500</strong></div><div class="format-line total"><span>Palabras en total</span><strong>25 000</strong></div></div>
+            <div class="aside-note"><span>↳</span><p><strong>El libro se construye con continuidad.</strong> Cada capítulo recibe el plan general y una memoria de los anteriores.</p></div>
+            <div class="aside-note"><span>↓</span><p>Descargue el manuscrito en <strong>Word, Markdown o texto</strong>. Exporte también el proyecto para retomarlo en otro equipo.</p></div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="panel-manuscript" class="tab-panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow accent">LA IDEA TOMA FORMA</p><h1>El manuscrito<span class="accent">.</span></h1><p class="intro">Lea, edite y conserve cada capítulo.</p></div><details id="export-menu" class="export-menu"><summary class="button primary">Descargar <span>↓</span></summary><div class="export-options"><button id="export-docx">Documento Word (.docx)</button><button id="export-md">Markdown (.md)</button><button id="export-txt">Texto (.txt)</button></div></details></div>
+        <div class="manuscript-stats"><div><strong id="stat-chapters">0 <small>/ 10</small></strong><span>capítulos completos</span></div><div><strong id="stat-words">0</strong><span>de 25 000 palabras</span></div><div><strong id="stat-requests">0</strong><span>solicitudes realizadas</span></div><div><strong id="stat-cost">—</strong><span id="cost-caption">coste registrado en USD</span></div></div>
+        <div id="manuscript-empty" class="empty-state card"><span>¶</span><h2>Todo libro necesita un comienzo.</h2><p>Complete el título y los diez capítulos en Proyecto.<br>El texto aparecerá aquí a medida que se escriba.</p><button class="button secondary" data-tab="project">Preparar mi libro →</button></div>
+        <section id="chapter-workspace" class="card reader-card" hidden><label for="chapter-select" class="sr-only">Seleccionar capítulo</label><select id="chapter-select" class="chapter-select"></select><div class="reader-header"><div><p id="reader-number" class="eyebrow accent">CAPÍTULO 01</p><h2 id="reader-title"></h2></div><span id="reader-count" class="count-badge">0 / 2500</span></div><div class="reader-tools"><span id="reader-stage">Pendiente</span><div><button id="edit-chapter" class="text-button">Editar capítulo</button><button id="save-chapter" class="text-button" hidden>Guardar cambios</button><button id="cancel-edit" class="text-button" hidden>Cancelar</button></div></div><div id="reader-content" class="reader-prose"></div><label for="chapter-editor" class="sr-only">Texto editable del capítulo</label><textarea id="chapter-editor" class="chapter-editor" hidden spellcheck="true" maxlength="80000"></textarea><div id="editorial-flags" class="editorial-flags" hidden><strong>Observaciones de revisión</strong><ul id="flags-list"></ul><p>Comprobación de expresiones frecuentes; no sustituye la lectura editorial.</p></div><p class="helper count-help">El cómputo corresponde al cuerpo del capítulo; excluye su título. Se aplica la misma regla en la redacción y en la comprobación final.</p></section>
+        <details id="plan-details" class="card plan-card" hidden><summary>Consultar el plan editorial</summary><div id="plan-view" class="plan-prose"></div></details>
+      </section>
+
+      <section id="panel-manual" class="tab-panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow accent">EL CRITERIO DE LA ESCRITURA</p><h1>Una voz reconocible<span class="accent">.</span></h1><p class="intro">El manual completo que guía la redacción y la revisión.</p></div><span class="tag">Moris Polanco · v1.4</span></div>
+        <section class="card manual-card"><div class="manual-toolbar"><div><h2 id="manual-name">Manual de estilo de Moris Polanco</h2><p id="manual-length">Cargando el manual…</p></div><div class="manual-actions"><button id="restore-manual" class="button subtle small" data-config>Restaurar original</button><button id="import-manual" class="button secondary small" data-config>Cargar .md o .txt</button></div></div><p class="helper manual-help">Puede personalizarlo antes de empezar. El texto se conservará con el proyecto. Las decisiones pendientes del autor se mantienen como tales.</p><label class="sr-only" for="manual-text">Contenido del manual de estilo</label><textarea id="manual-text" class="manual-text" maxlength="80000" spellcheck="false" data-config></textarea></section>
+      </section>
+
+      <section id="activity" class="activity card" hidden aria-label="Estado de la escritura"><div class="activity-top"><span id="activity-symbol" class="activity-symbol">✳</span><div><p class="eyebrow accent">EL TALLER ESTÁ TRABAJANDO</p><h2 id="activity-label">Preparando el libro</h2></div><button id="pause" class="button secondary small" hidden>Pausar</button><button id="resume" class="button primary small" hidden>Reanudar →</button></div><progress id="book-progress" max="25000" value="0" aria-label="Palabras del manuscrito"></progress><div class="progress-caption"><span id="progress-description">0 de 10 capítulos completos</span><span id="progress-words">0 / 25 000 palabras</span></div><p id="activity-note" class="helper" role="status">Mantenga esta pestaña abierta. El avance se guarda después de cada bloque terminado.</p><details id="live-details" class="live-details" hidden><summary>Ver la operación en curso <span>· sin guardar todavía</span></summary><pre id="live-text"></pre></details></section>
+      <footer class="workspace-footer"><span>ARJÉ <span class="footer-dot">·</span> Taller de libros con criterio editorial</span><div><button id="backup-project" class="text-button">Guardar proyecto</button><span>·</span><button id="import-project" class="text-button">Abrir proyecto</button></div></footer>
+    </main>
+  </div>
+
+  <dialog id="connection-dialog" aria-labelledby="connection-title"><form method="dialog" class="dialog-close-form"><button class="icon-button" aria-label="Cerrar conexión">×</button></form><p class="eyebrow accent">EL MOTOR DE LA ESCRITURA</p><h2 id="connection-title">Conectar OpenRouter</h2><p class="dialog-intro">Use su propia clave para generar el libro con el modelo que elija.</p><label for="api-key">Clave de API</label><div class="password-field"><input id="api-key" type="password" placeholder="sk-or-v1-…" autocomplete="off" spellcheck="false"><button type="button" id="toggle-key" class="text-button" aria-label="Mostrar clave">Ver</button></div><p class="helper">La clave se mantiene solo en la memoria de esta pestaña y se envía a OpenRouter a través de la aplicación. Al recargar, deberá introducirla de nuevo.</p><label for="model-select">Modelo de escritura</label><select id="model-select"><option value="qwen/qwen3.8-27b">Qwen 3.8 27B</option><option value="custom">Otro modelo de OpenRouter…</option></select><div id="custom-model-field" hidden><label for="custom-model">Identificador exacto del modelo</label><input id="custom-model" maxlength="180" placeholder="proveedor/modelo" spellcheck="false"></div><p id="model-info" class="helper">Modelo predeterminado: qwen/qwen3.8-27b</p><p id="connection-result" class="connection-result" role="status"></p><div class="dialog-actions"><a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" class="text-button">Obtener una clave ↗</a><button id="test-connection" type="button" class="button secondary">Comprobar</button><button id="save-connection" type="button" class="button primary">Usar conexión →</button></div><p class="helper billing-note">La generación consume el saldo de su cuenta de OpenRouter.</p></dialog>
+  <input type="file" id="manual-file" accept=".md,.txt,text/plain,text/markdown" hidden>
+  <input type="file" id="project-file" accept=".json,application/json" hidden>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript>Active JavaScript para utilizar el taller de libros.</noscript>
+</body>
+</html>
