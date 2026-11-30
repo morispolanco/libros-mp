@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chapterBlocks, KDP_STYLE_SECTION, KDP_MARKER, isKdpNonfiction,
-  refreshBundledManual, BUNDLED_MANUAL_NAME, sectionCount } from '../public/js/editorial.mjs';
+  refreshBundledManual, generationManual, BUNDLED_MANUAL_NAME, sectionCount } from '../public/js/editorial.mjs';
 import { newProject, importProject, projectJSON, countWords, editorialFlags,
   adjustmentWindow, joinReplacement, initializeChapters, isComplete } from '../public/js/domain.mjs';
 import { plainBook, createDocx } from '../public/js/exports.mjs';
@@ -29,11 +29,11 @@ test('el manual ampliado incluye las seis pautas KDP y mantiene la numeración c
 
 test('reportaje aplica las pautas de no ficción y mantiene su atribución de fuentes en todas las operaciones', () => {
   const p = project();
-  for (const action of ['plan', 'draft', 'review', 'adjust', 'remember']) {
+  for (const action of ['plan', 'draft', 'review', 'remember', 'prologue', 'bibliography']) {
     const input = validatePayload({ action, project: { ...p, toc: p.chapters.map(c => c.title) },
       detail: { chapterIndex: 0, blockIndex: 0, chapterText: section(1), block: section(1), prefix: 'Texto previo.', tail: 'Cierre.', target: 90 } });
     const messages = buildMessages(input);
-    assert.ok(messages[0].content.includes(KDP_STYLE_SECTION));
+    assert.ok(messages[0].content.includes(generationManual(p.manual.trim(), true)));
     assert.match(messages[0].content, /No inventes entrevistas, declaraciones/);
     assert.match(messages[0].content, /máximo absoluto de 5/);
     assert.ok(messages[1].content.includes(p.subtitle));
@@ -81,7 +81,7 @@ test('una estructura de cuatro secciones y 2300 palabras cumple los avisos de lo
   assert.equal(countWords(text), 2300); assert.equal(sectionCount(text), 4);
   assert.deepEqual(editorialFlags(text, { kdp: true, finished: true }), []);
   assert.ok(editorialFlags('### Criterio\n\n' + words(141), { kdp: true }).some(flag => flag.includes('140')));
-  assert.ok(editorialFlags(words(700), { kdp: true, finished: true }).some(flag => flag.includes('500 a 650')));
+  assert.ok(editorialFlags(words(700), { kdp: true, finished: true }).every(flag => !flag.includes('500 a 650')));
 });
 
 test('el ajuste exacto conserva todos los subtítulos al sustituir el final de la última sección', () => {

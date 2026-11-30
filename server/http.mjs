@@ -23,7 +23,7 @@ export function authorize(req) {
   return match[1];
 }
 
-export async function readBody(req, limit = 450000) {
+export async function readBody(req, limit = 2000000) {
   if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'Se requiere JSON.');
   if (Number(req.headers['content-length']) > limit) throw new HttpError(413, 'El proyecto supera el tamaño admitido por solicitud.');
   // Vercel puede entregar el JSON ya analizado; el servidor local entrega bytes.

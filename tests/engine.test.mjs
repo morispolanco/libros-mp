@@ -41,14 +41,17 @@ test('flujo completo: diez capítulos, 23 000 palabras, revisión y continuidad'
   const second = calls.find(c => c.action === 'draft' && c.detail.chapterIndex === 1);
   assert.ok(second.detail.memories.includes(p.chapters[0].memory));
 });
-test('corrige el cómputo medido, conservando el prefijo, sin cortar el capítulo', async () => {
-  const p = project(); let adjusted = 0;
+test('la revisión adapta la extensión de cada sección sin cuotas de palabras', async () => {
+  const p = project(), calls = [], lengths = [80, 1500, 400, 50];
   await runBook(p, { complete: async data => {
-    if (data.action === 'draft') return section(620, data.detail.blockIndex);
-    if (data.action === 'adjust') { adjusted++; assert.equal(data.detail.target, countWords(data.detail.tail) - 180); }
+    calls.push(data.action);
+    if (data.action === 'draft') return section(300, data.detail.blockIndex);
+    if (data.action === 'review') return section(lengths[data.detail.blockIndex], data.detail.blockIndex);
     return mock(data);
   } });
-  assert.equal(adjusted, 10); assert.equal(totalWords(p), 23000);
+  assert.equal(completeCount(p), 10);
+  assert.ok(p.chapters.every(c => countWords(c.text) === 2030));
+  assert.ok(!calls.includes('adjust'));
 });
 test('reanuda el bloque interrumpido sin regenerar el plan ni duplicar texto', async () => {
   const p = project();
@@ -62,16 +65,17 @@ test('reanuda el bloque interrumpido sin regenerar el plan ni duplicar texto', a
   assert.equal(resumed[0].action, 'draft'); assert.equal(resumed[0].detail.blockIndex, 1);
   assert.equal(completeCount(p), 10); assert.equal(totalWords(p), 23000);
 });
-test('limita los ajustes fallidos y no declara terminado un capítulo corto', async () => {
-  const p = project(); let attempts = 0;
-  await assert.rejects(runBook(p, { complete: async data => {
-    if (data.action === 'draft') return section(620, data.detail.blockIndex);
-    if (data.action === 'adjust') { attempts++; return data.detail.tail; }
+test('un capítulo breve continúa sin ampliaciones automáticas ni intentos de ajuste', async () => {
+  const p = project(), calls = [];
+  await runBook(p, { complete: async data => {
+    calls.push(data);
+    if (data.action === 'draft') return section(60, data.detail.blockIndex);
     return mock(data);
-  } }), /3 ajustes/);
-  assert.equal(attempts, 3); assert.equal(completeCount(p), 0);
-  assert.equal(p.chapters[0].stage, 'adjust'); assert.equal(p.chapters[1].text, '');
-  await runBook(p, { complete: mock }); assert.equal(completeCount(p), 10);
+  } });
+  assert.equal(completeCount(p), 10);
+  assert.ok(p.chapters.every(c => countWords(c.text) === 240));
+  assert.equal(calls.filter(d => d.action === 'draft').length, 40);
+  assert.ok(calls.every(d => d.action !== 'adjust' && d.detail.blockIndex !== 4));
 });
 test('una interrupción al resumir conserva las 2300 palabras y solo repite la memoria', async () => {
   const p = project();
@@ -87,28 +91,28 @@ test('una interrupción al resumir conserva las 2300 palabras y solo repite la m
 test('valida parámetros y rechaza operaciones y extensiones ajenas al flujo', () => {
   assert.throws(() => validatePayload({ action: 'arbitrary' }), /desconocida/);
   const p = project();
-  const input = { action: 'adjust', project: { ...p, toc: p.tocText.split('\n') }, detail: { chapterIndex: 0, target: 50000 } };
+  const input = { action: 'prologue_adjust', project: { ...p, toc: p.tocText.split('\n') }, detail: { chapterIndex: 0, target: 50000 } };
   assert.throws(() => validatePayload(input), /Extensión/);
   input.detail.target = 80; assert.doesNotThrow(() => validatePayload(input));
+  input.action = 'adjust'; assert.throws(() => validatePayload(input), /desconocida/);
 });
-test('conserva una ampliación aceptada si falla su revisión y no la vuelve a solicitar', async () => {
-  const p = project(); let failed = false;
+test('recupera una quinta sección pendiente de una versión anterior sin cambiar su longitud', async () => {
+  const p = project(); initializeChapters(p); p.plan = 'Plan editorial anterior.';
+  const c = p.chapters[0];
+  c.blocks = Array.from({length:4}, (_, i) => ({draft:section(400, i), reviewed:section(400, i)}));
+  c.reviewIndex = 4; c.text = c.blocks.map(b => b.reviewed).join('\n\n'); c.stage = 'adjust';
+  c.pendingExpansion = section(1300, 4);
   await assert.rejects(runBook(p, { complete: async data => {
-    if (data.action === 'draft' && data.detail.blockIndex < 4) return section(400, data.detail.blockIndex);
-    if (data.action === 'review' && countWords(data.detail.chapterText) === 1600) { failed = true; throw new Error('Revisión interrumpida'); }
-    return mock(data);
-  } }), /Revisión/);
-  // La primera interrupción sucede al revisar los bloques iniciales.
-  assert.equal(failed, true);
-  // Terminar esas revisiones y provocar ahora el fallo de la ampliación.
-  await assert.rejects(runBook(p, { complete: async data => {
-    if (data.action === 'review' && countWords(data.detail.block) === 575) throw new Error('Ampliación interrumpida');
+    if (data.action === 'review' && data.detail.blockIndex === 4) throw new Error('Ampliación interrumpida');
     return mock(data);
   } }), /Ampliación/);
-  assert.equal(countWords(p.chapters[0].pendingExpansion), 575);
+  assert.equal(countWords(c.pendingExpansion), 1300);
   const calls = [];
-  await runBook(p, { complete: async data => { calls.push(data.action); return mock(data); } });
-  assert.equal(calls[0], 'review'); assert.equal(totalWords(p), 23000);
+  await runBook(p, { complete: async data => { calls.push(data); return mock(data); } });
+  assert.equal(calls[0].action, 'review'); assert.equal(calls[0].detail.blockIndex, 4);
+  assert.equal(countWords(c.text), 2900); assert.equal(c.pendingExpansion, '');
+  assert.equal(completeCount(p), 10);
+  assert.ok(calls.every(d => d.action !== 'adjust'));
 });
 
 test('rechaza una respuesta que entrega varias secciones y conserva las ya aceptadas', async () => {

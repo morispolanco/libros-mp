@@ -1,5 +1,5 @@
-import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS, WORDS, BOOK_WORDS,
-  parseToc, countWords, manuscriptWords, completeCount, isComplete, isBookComplete, acceptableChapterWords, acceptablePrologueWords, skipChapter, editorialFlags } from './domain.mjs';
+import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS,
+  parseToc, countWords, manuscriptWords, completeCount, isComplete, isBookComplete, acceptablePrologueWords, skipChapter, editorialFlags } from './domain.mjs';
 import { runBook } from './engine.mjs';
 import { streamCompletion } from './transport.mjs';
 import { slug, plainBook, createDocx, downloadFile } from './exports.mjs';
@@ -16,7 +16,7 @@ let currentChapterIndex = null, pendingSkipIndex = null;
 let toastTimer, persistTimer, liveFrame, storageFailed = false, checking = false;
 const number = n => n >= 10000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : String(n);
 const locked = () => project.chapters.length > 0 || Boolean(project.plan);
-const stageNames = { draft: 'Borrador en curso', review: 'Revisión de estilo', adjust: 'Ajuste de extensión',
+const stageNames = { draft: 'Borrador en curso', review: 'Revisión de estilo', adjust: 'Preparando la continuidad',
   remember: 'Pendiente de memoria de continuidad', complete: 'Capítulo completo' };
 
 function toast(message, error = false) {
@@ -140,8 +140,8 @@ function renderReader() {
   $('reader-title').textContent = c.title;
   $('reader-description').textContent = c.description || '';
   $('reader-description').hidden = !c.description;
-  $('reader-count').textContent = `${number(countWords(editing ? $('chapter-editor').value : c.text))} · objetivo ≈ ${WORDS}`;
-  $('reader-count').classList.toggle('valid', acceptableChapterWords(countWords(c.text)));
+  $('reader-count').textContent = `${number(countWords(editing ? $('chapter-editor').value : c.text))} palabras`;
+  $('reader-count').classList.toggle('valid', isComplete(c));
   $('reader-stage').textContent = (c.skipped ? 'Pendiente de retomar · ' : '') + stageNames[c.stage] + (c.edited ? ' · con edición manual' : '');
   $('reader-sections').textContent = `${sectionCount(c.text)} secciones internas · máximo 5`;
   $('edit-chapter').hidden = editing; $('edit-chapter').disabled = running || !c.text;
@@ -168,10 +168,10 @@ function renderActivity() {
   $('activity').classList.toggle('error', activityError);
   $('activity-label').textContent = activityLabel || (bookDone ? 'La generación está terminada.' : 'Su avance está guardado.');
   $('activity').querySelector('.eyebrow').textContent = running ? 'EL TALLER ESTÁ TRABAJANDO' : bookDone ? 'GENERACIÓN TERMINADA' : 'SU TRABAJO SE CONSERVA';
-  $('book-progress').max = BOOK_WORDS;
-  $('book-progress').value = bookDone ? BOOK_WORDS : Math.min(BOOK_WORDS, words);
+  $('book-progress').max = CHAPTERS + 2;
+  $('book-progress').value = done + Number(project.prologue.stage === 'complete') + Number(project.bibliography.stage === 'complete');
   $('progress-description').textContent = `${done} de 10 capítulos completos`;
-  $('progress-words').textContent = `${number(words)} palabras · objetivo ≈ ${number(BOOK_WORDS)}`;
+  $('progress-words').textContent = `${number(words)} palabras escritas`;
   $('pause').hidden = !running;
   $('resume').hidden = running || !locked() || bookDone;
   const skipIndex = running ? currentChapterIndex : selectedChapter;
@@ -253,7 +253,7 @@ function passChapter(index) {
   if (running) { pendingSkipIndex = index; controller.abort(); return; }
   if (editing && selectedChapter === index && $('chapter-editor').value.trim()) {
     const c = project.chapters[index]; c.text = $('chapter-editor').value.trim();
-    c.stage = acceptableChapterWords(countWords(c.text)) ? 'remember' : 'adjust'; c.memory = ''; c.edited = true;
+    c.stage = 'remember'; c.memory = ''; c.edited = true;
   }
   skipChapter(project, index); editing = false; persist(); renderAll(); startBook(true);
 }
@@ -372,15 +372,15 @@ $('edit-chapter').addEventListener('click', () => {
   editing = true; $('chapter-editor').value = project.chapters[selectedChapter].text; renderReader(); $('chapter-editor').focus();
 });
 $('chapter-editor').addEventListener('input', () => {
-  const n = countWords($('chapter-editor').value); $('reader-count').textContent = `${number(n)} · objetivo ≈ ${WORDS}`; $('reader-count').classList.toggle('valid', acceptableChapterWords(n));
+  const n = countWords($('chapter-editor').value); $('reader-count').textContent = `${number(n)} palabras`; $('reader-count').classList.remove('valid');
 });
 $('cancel-edit').addEventListener('click', () => { editing = false; renderReader(); });
 $('save-chapter').addEventListener('click', () => {
   const c = project.chapters[selectedChapter], text = $('chapter-editor').value.trim();
   if (!text) return toast('El capítulo no puede quedar vacío.', true);
-  c.text = text; c.stage = acceptableChapterWords(countWords(text)) ? 'remember' : 'adjust'; c.memory = ''; c.edited = true; c.pendingExpansion = '';
+  c.text = text; c.stage = 'remember'; c.memory = ''; c.edited = true; c.pendingExpansion = '';
   editing = false; persist(); renderAll();
-  toast('Edición guardada. Reanude para comprobar la extensión y actualizar la continuidad. Revise también los capítulos posteriores.');
+  toast('Edición guardada. Reanude para actualizar la continuidad. Revise también los capítulos posteriores.');
 });
 $('manual-text').addEventListener('input', () => {
   if (locked()) return;
@@ -410,7 +410,7 @@ $('project-file').addEventListener('change', async () => {
   const file = $('project-file').files[0]; $('project-file').value = '';
   if (!file || running) return;
   try {
-    if (file.size > 3000000) throw new Error('El archivo de proyecto supera los 3 MB.');
+    if (file.size > 50000000) throw new Error('El archivo de proyecto supera los 50 MB.');
     const imported = importProject(JSON.parse(await file.text()));
     if ((project.title || project.chapters.length) && !confirm('¿Sustituir el proyecto abierto por este archivo? Conserve antes una copia del actual.')) return;
     clearTimeout(persistTimer); project = imported; refreshBundledManual(project, defaultManual); selectedChapter = 0; editing = false; activityLabel = ''; activityError = false;

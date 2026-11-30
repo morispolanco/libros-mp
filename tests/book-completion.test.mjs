@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newProject, initializeChapters, countWords, completeCount, isBookComplete, manuscriptWords,
-  acceptableChapterWords, acceptablePrologueWords, skipChapter, importProject, projectJSON } from '../public/js/domain.mjs';
+  acceptablePrologueWords, skipChapter, importProject, projectJSON } from '../public/js/domain.mjs';
 import { runBook, requestProject } from '../public/js/engine.mjs';
-import { buildMessages } from '../server/prompts.mjs';
+import { buildMessages, tokenLimit } from '../server/prompts.mjs';
 import { generationManual, KDP_STYLE_SECTION, KDP_MARKER } from '../public/js/editorial.mjs';
 import { requestCompletion, normalizeCompletion } from '../server/openrouter.mjs';
 import { streamCompletion } from '../public/js/transport.mjs';
@@ -27,20 +27,21 @@ async function mock(data) {
   return 'Tesis, ejemplos y cuestiones pendientes del capítulo.';
 }
 
-test('acepta los intervalos aproximados y evita ajustes cuando los capítulos ya están dentro', async () => {
-  assert.equal(acceptableChapterWords(2200), true); assert.equal(acceptableChapterWords(2400), true);
-  assert.equal(acceptableChapterWords(2199), false); assert.equal(acceptableChapterWords(2401), false);
+test('acepta capítulos de extensiones distintas sin mínimos, máximos ni ajustes de palabras', async () => {
   assert.equal(acceptablePrologueWords(750), true); assert.equal(acceptablePrologueWords(850), true);
-  const p = project(), calls = [];
+  const p = project(), calls = [], sizes = [60, 1301, 200, 400, 575, 630, 800, 1100, 1450, 5000];
   await runBook(p, { complete: async d => {
-    calls.push(d.action);
-    if (d.action === 'draft') return section(560, d.detail.blockIndex);
+    calls.push(d.action); validatePayload(d);
+    if (d.action === 'draft') return section(sizes[d.detail.chapterIndex], d.detail.blockIndex);
     if (d.action === 'prologue') return words(760);
     return mock(d);
   } });
   assert.equal(calls.filter(a => a.includes('adjust')).length, 0);
   assert.equal(completeCount(p), 10); assert.equal(isBookComplete(p), true);
-  assert.equal(manuscriptWords(p), 23160);
+  assert.deepEqual(p.chapters.map(c => countWords(c.text)), sizes.map(n => n * 4));
+  assert.equal(manuscriptWords(p), sizes.reduce((a, b) => a + b * 4, 760));
+  const copy = importProject(JSON.parse(projectJSON(p)));
+  assert.deepEqual(copy.chapters.map(c => c.text), p.chapters.map(c => c.text));
 });
 
 test('pasar de capítulo conserva el borrador, continúa por el siguiente y permite retomarlo', async () => {
@@ -61,11 +62,12 @@ test('pasar de capítulo conserva el borrador, continúa por el siguiente y perm
   assert.equal(p.chapters[0].blocks[0].draft, draft);
 });
 
-test('los proyectos de 2500 palabras se recuperan como borradores pendientes de ajuste', () => {
+test('los capítulos antiguos de 2500 palabras conservan su finalización y su memoria', () => {
   const p = project(); initializeChapters(p); delete p.lengthPolicyVersion;
   const c = p.chapters[0]; c.text = words(2500); c.memory = 'Memoria anterior.'; c.stage = 'complete';
   const copy = importProject(p);
-  assert.equal(copy.chapters[0].text, c.text); assert.equal(copy.chapters[0].stage, 'adjust');
+  assert.equal(copy.chapters[0].text, c.text); assert.equal(copy.chapters[0].stage, 'complete');
+  assert.equal(copy.chapters[0].memory, 'Memoria anterior.');
   assert.equal(copy.prologue.stage, 'pending');
 });
 
@@ -76,6 +78,48 @@ test('desactivar KDP elimina su sección del mensaje y conserva la voz y el lím
   assert.ok(!messages[0].content.includes(KDP_MARKER)); assert.match(messages[0].content, /Conservar la norma/);
   assert.match(messages[0].content, /máximo absoluto de 5/);
   assert.equal(importProject(JSON.parse(projectJSON(p))).applyKdp, false);
+});
+
+test('plan, redacción y revisión piden extensión por contenido incluso con KDP activado', () => {
+  for (const enabled of [true, false]) {
+    const p = project(); p.applyKdp = enabled;
+    for (const action of ['plan', 'draft', 'review', 'remember']) {
+      const payload = validatePayload({action, project:requestProject(p), detail:{chapterIndex:0,blockIndex:0,chapterText:section(200, 0),block:section(1500, 0),target:575}});
+      const messages = buildMessages(payload);
+      assert.match(messages[0].content, /no hay un mínimo, un máximo ni un objetivo editorial de palabras/);
+      assert.ok(!/2300|2200|2400|575|500 a 650/u.test(messages.map(m => m.content).join('\n')));
+      if (action === 'draft') assert.equal(payload.detail.target, undefined);
+      if (action === 'review') assert.match(messages[1].content, /sin cuotas de palabras/);
+    }
+  }
+  assert.ok(tokenLimit('draft', {}) > 2600);
+  assert.ok(tokenLimit('review', {block:section(3000, 0)}) >= 12000);
+});
+
+test('reanudar un ajuste antiguo guarda la continuidad sin cambiar ni acortar el capítulo', async () => {
+  const p = project(); initializeChapters(p); p.plan = 'Plan antiguo: capítulos de 2300 palabras y secciones de 575 palabras.';
+  const c = p.chapters[0]; c.text = section(1700, 0); c.stage = 'adjust';
+  for (const other of p.chapters.slice(1)) other.skipped = true;
+  p.prologue = {text:words(800),stage:'complete'};
+  p.bibliography = {text:'Fuentes pendientes de completar.',stage:'complete',needsSources:true};
+  const copy = importProject(p), calls = [], original = c.text;
+  await runBook(copy, {complete:async d => { calls.push(d); return mock(d); }});
+  assert.deepEqual(calls.map(d => d.action), ['remember']);
+  assert.equal(copy.chapters[0].text, original); assert.equal(copy.chapters[0].stage, 'complete');
+  assert.match(buildMessages(calls[0])[0].content, /Cualquier cuota de palabras.*queda sustituida/s);
+});
+
+test('el prólogo conserva su objetivo de 800 palabras y sus tres intentos máximos', async () => {
+  const p = project(); initializeChapters(p); p.plan = 'Plan preparado.';
+  for (const c of p.chapters) c.skipped = true;
+  let attempts = 0;
+  await assert.rejects(runBook(p, {complete:async d => {
+    if (d.action === 'prologue') return words(900);
+    if (d.action === 'prologue_adjust') { attempts++; return d.detail.tail; }
+    return mock(d);
+  }}), /tres intentos/);
+  assert.equal(attempts, 3); assert.equal(countWords(p.prologue.text), 900);
+  assert.equal(p.prologue.stage, 'adjust');
 });
 
 test('genera prólogo y bibliografía Chicago solo con las fuentes aportadas, y las exporta', async () => {

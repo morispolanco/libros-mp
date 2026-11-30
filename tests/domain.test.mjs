@@ -40,7 +40,7 @@ test('la copia JSON conserva la identidad y descarta propiedades extrañas y cla
 test('rechaza estados de finalización falsos e índices de revisión inválidos', () => {
   const p = fixture(); initializeChapters(p);
   p.chapters[0].stage = 'complete'; p.chapters[0].text = 'Demasiado breve.';
-  assert.throws(() => importProject(p), /2200/);
+  assert.throws(() => importProject(p), /memoria de continuidad/);
   p.chapters[0].stage = 'draft'; p.chapters[0].reviewIndex = -1;
   assert.throws(() => importProject(p), /revisión inválido/);
 });

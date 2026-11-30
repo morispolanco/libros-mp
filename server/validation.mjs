@@ -1,6 +1,6 @@
 import { HttpError } from './http.mjs';
 import { MAX_SECTIONS } from '../public/js/editorial.mjs';
-import { BLOCK_WORDS } from '../public/js/domain.mjs';
+import { MAX_SECTION_CHARS, MAX_CHAPTER_CHARS } from '../public/js/domain.mjs';
 
 function text(value, min, max, name) {
   if (typeof value !== 'string' || value.trim().length < min || value.length > max) throw new HttpError(400, `Campo inválido: ${name}.`);
@@ -8,7 +8,7 @@ function text(value, min, max, name) {
 }
 export function validatePayload(raw) {
   if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Solicitud inválida.');
-  if (!['plan', 'draft', 'review', 'adjust', 'remember', 'prologue', 'prologue_adjust', 'bibliography'].includes(raw.action)) throw new HttpError(400, 'Operación desconocida.');
+  if (!['plan', 'draft', 'review', 'remember', 'prologue', 'prologue_adjust', 'bibliography'].includes(raw.action)) throw new HttpError(400, 'Operación desconocida.');
   const p = raw.project;
   if (!p || typeof p !== 'object') throw new HttpError(400, 'Falta el proyecto.');
   const model = text(p.model, 3, 180, 'modelo');
@@ -26,9 +26,9 @@ export function validatePayload(raw) {
     instructions: text(p.instructions ?? '', 0, 10000, 'indicaciones'), sources: text(p.sources ?? '', 0, 20000, 'fuentes'),
     opening: text(p.opening ?? '', 0, 4000, 'párrafo inicial'), plan: text(p.plan ?? '', 0, 16000, 'plan') };
   const d = raw.detail ?? {};
-  const detail = { chapterText: text(d.chapterText ?? '', 0, 80000, 'texto'),
-    block: text(d.block ?? '', 0, 24000, 'bloque'), memories: text(d.memories ?? '', 0, 30000, 'continuidad'),
-    prefix: text(d.prefix ?? '', 0, 80000, 'prefijo'), tail: text(d.tail ?? '', 0, 80000, 'cola'),
+  const detail = { chapterText: text(d.chapterText ?? '', 0, MAX_CHAPTER_CHARS, 'texto'),
+    block: text(d.block ?? '', 0, MAX_SECTION_CHARS, 'bloque'), memories: text(d.memories ?? '', 0, 30000, 'continuidad'),
+    prefix: text(d.prefix ?? '', 0, 24000, 'prefijo'), tail: text(d.tail ?? '', 0, 24000, 'cola'),
     mode: d.mode === 'sentence' ? 'sentence' : 'paragraphs' };
   if (!['plan', 'prologue', 'prologue_adjust', 'bibliography'].includes(raw.action)) {
     if (!Number.isInteger(d.chapterIndex) || d.chapterIndex < 0 || d.chapterIndex > 9) throw new HttpError(400, 'Capítulo inválido.');
@@ -37,9 +37,8 @@ export function validatePayload(raw) {
   if (raw.action === 'draft') {
     if (!Number.isInteger(d.blockIndex) || d.blockIndex < 0 || d.blockIndex >= MAX_SECTIONS) throw new HttpError(400, 'Sección inválida.');
     detail.blockIndex = d.blockIndex;
-    detail.target = BLOCK_WORDS;
   }
-  if (['adjust', 'prologue_adjust'].includes(raw.action)) {
+  if (raw.action === 'prologue_adjust') {
     if (!Number.isInteger(d.target) || d.target < 8 || d.target > 1200) throw new HttpError(400, 'Extensión de ajuste inválida.');
     detail.target = d.target;
   }

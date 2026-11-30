@@ -1,6 +1,6 @@
-import { BLOCKS, WORDS, MIN_WORDS, MAX_WORDS, PROLOGUE_WORDS, MAX_ADJUSTMENTS, countWords, cleanText, initializeChapters, draftText,
-  isComplete, isBookComplete, acceptableChapterWords, acceptablePrologueWords, adjustmentWindow, joinReplacement, parseToc } from './domain.mjs';
-import { isKdpEnabled, chapterBlocks, sectionCount, MAX_SECTIONS } from './editorial.mjs';
+import { BLOCKS, PROLOGUE_WORDS, MAX_ADJUSTMENTS, MAX_SECTION_CHARS, countWords, cleanText, initializeChapters, draftText,
+  isComplete, isBookComplete, hasChapterContent, acceptablePrologueWords, adjustmentWindow, joinReplacement, parseToc } from './domain.mjs';
+import { chapterBlocks, sectionCount, MAX_SECTIONS } from './editorial.mjs';
 
 function cancelled(signal) { signal?.throwIfAborted(); }
 function acceptText(text, max = 80000) {
@@ -33,7 +33,7 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
     status({ action, label, chapterIndex: detail.chapterIndex ?? null });
     const text = await complete({ action, project: requestProject(project), detail }, signal);
     cancelled(signal);
-    return acceptText(text, action === 'plan' ? 16000 : action === 'remember' ? 3000 : ['prologue', 'prologue_adjust', 'bibliography'].includes(action) ? 24000 : 80000);
+    return acceptText(text, action === 'plan' ? 16000 : action === 'remember' ? 3000 : ['prologue', 'prologue_adjust', 'bibliography'].includes(action) ? 24000 : MAX_SECTION_CHARS);
   };
   if (!project.plan) {
     project.plan = await call('plan', {}, 'Preparando el plan editorial');
@@ -51,7 +51,6 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
         const block = chapter.blocks[chapter.reviewIndex];
         const revised = acceptSection(await call('review', { ...detail(), block: block.draft, blockIndex: chapter.reviewIndex },
           `Capítulo ${chapter.index + 1} · revisando la sección ${chapter.reviewIndex + 1} de ${BLOCKS}`));
-        if (countWords(revised) < 120 || countWords(revised) > 1200) throw new Error('La revisión no conservó la extensión de la sección. Reanude para volver a intentarlo.');
         block.reviewed = revised; chapter.reviewIndex++; chapter.text = draftText(chapter);
         await checkpoint();
       }
@@ -62,7 +61,6 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
         await reviewPending();
         const blockIndex = chapter.blocks.length;
         const draft = acceptSection(await call('draft', { ...detail(), blockIndex }, `Capítulo ${chapter.index + 1} · redactando sección ${blockIndex + 1} de ${BLOCKS}`));
-        if (countWords(draft) < 120 || countWords(draft) > 1200) throw new Error('El modelo no respetó la extensión orientativa de la sección. Reanude para volver a intentarlo.');
         chapter.blocks.push({ draft }); chapter.text = draftText(chapter);
         await checkpoint();
         await reviewPending();
@@ -74,36 +72,19 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
       chapter.stage = 'adjust'; await checkpoint();
     }
     if (chapter.stage === 'adjust') {
-      // Si el modelo resumió en exceso, primero se pide desarrollo sustantivo.
-      let expansions = 0;
-      while (countWords(chapter.text) < 1800 && expansions < 1 && sectionCount(chapter.text) < MAX_SECTIONS) {
-        if (!chapter.pendingExpansion) {
-          const extra = acceptSection(await call('draft', { ...detail(), blockIndex: BLOCKS + expansions },
-            `Capítulo ${chapter.index + 1} · redactando la sección adicional (máximo ${MAX_SECTIONS})`));
-          if (countWords(extra) < 120 || countWords(extra) > 1200) throw new Error('La ampliación no respetó la extensión prevista.');
-          chapter.pendingExpansion = extra; await checkpoint();
-        }
-        const revised = acceptSection(project.editorialReview ? await call('review', { ...detail(), block: chapter.pendingExpansion, blockIndex: BLOCKS + expansions },
-          `Capítulo ${chapter.index + 1} · revisando la sección adicional`) : chapter.pendingExpansion);
-        if (countWords(revised) < 120 || countWords(revised) > 1200) throw new Error('La ampliación no respetó la extensión prevista.');
-        chapter.text = `${chapter.text}\n\n${revised}`.trim(); chapter.pendingExpansion = ''; expansions++; await checkpoint();
+      // Recuperar una quinta sección ya aceptada por una versión anterior.
+      // No se generan ampliaciones ni recortes basados en el número de palabras.
+      if (chapter.pendingExpansion) {
+        const revised = acceptSection(project.editorialReview ? await call('review', { ...detail(), block: chapter.pendingExpansion, blockIndex: MAX_SECTIONS - 1 },
+          `Capítulo ${chapter.index + 1} · recuperando la sección pendiente`) : chapter.pendingExpansion);
+        const candidate = `${chapter.text}\n\n${revised}`.trim();
+        if (sectionCount(candidate) > MAX_SECTIONS) throw new Error('La sección pendiente superaría el máximo de cinco. Edite el capítulo antes de continuar.');
+        chapter.text = candidate; chapter.pendingExpansion = ''; await checkpoint();
       }
-      if (countWords(chapter.text) < 1800) throw new Error('El capítulo sigue siendo demasiado breve. Revise el borrador o reanude para ampliarlo.');
-      for (let attempt = 0; !acceptableChapterWords(countWords(chapter.text)) && attempt < MAX_ADJUSTMENTS; attempt++) {
-        const window = adjustmentWindow(chapter.text, WORDS, { kdp: isKdpEnabled(project) });
-        if (window.target < 8 || window.target > 1200) throw new Error('Este capítulo requiere una edición más amplia. Edítelo antes de reanudar.');
-        const result = await call('adjust', { ...detail(), ...window },
-          `Capítulo ${chapter.index + 1} · acercando ${countWords(chapter.text)} a ${WORDS} palabras (${attempt + 1}/${MAX_ADJUSTMENTS})`);
-        const candidate = joinReplacement(window, result);
-        const improved = Math.abs(countWords(candidate) - WORDS) <= Math.abs(countWords(chapter.text) - WORDS);
-        if (improved && sectionCount(candidate) === sectionCount(chapter.text)) chapter.text = candidate;
-        chapter.adjustmentAttempts++; await checkpoint();
-      }
-      if (!acceptableChapterWords(countWords(chapter.text))) throw new Error(`El capítulo ${chapter.index + 1} conserva ${countWords(chapter.text)} palabras. Se detuvo tras ${MAX_ADJUSTMENTS} ajustes; el intervalo aceptado es ${MIN_WORDS}–${MAX_WORDS}. Puede pasar al siguiente capítulo, editarlo o reintentar después.`);
       chapter.stage = 'remember'; await checkpoint();
     }
     if (chapter.stage === 'remember') {
-      if (!acceptableChapterWords(countWords(chapter.text))) { chapter.stage = 'adjust'; await checkpoint(); throw new Error('La extensión cambió. Reanude para ajustarla o pase al siguiente capítulo.'); }
+      if (!hasChapterContent(chapter.text)) throw new Error('El capítulo necesita contenido antes de guardar su continuidad. Puede editarlo o pasar al siguiente capítulo.');
       if (sectionCount(chapter.text) > MAX_SECTIONS) throw new Error('El capítulo supera cinco secciones internas. Edite su estructura antes de continuar.');
       chapter.memory = await call('remember', detail(), `Capítulo ${chapter.index + 1} · guardando continuidad`);
       if (!chapter.description) {
@@ -143,6 +124,6 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
   const skipped = project.chapters.filter(c => c.skipped).length;
   status({ action: isBookComplete(project) ? 'complete' : 'partial', label: skipped
     ? `Borrador conservado: ${skipped} capítulo(s) pendientes de retomar.`
-    : 'Manuscrito generado: capítulos de unas 2300 palabras, prólogo y fuentes.', chapterIndex: null });
+    : 'Manuscrito generado: capítulos con extensión según su contenido, prólogo y fuentes.', chapterIndex: null });
   return project;
 }

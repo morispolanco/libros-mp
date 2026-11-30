@@ -1,16 +1,14 @@
 import { BUNDLED_MANUAL_NAME, chapterBlocks, SECTIONS_PER_CHAPTER, MAX_SECTIONS, sectionCount } from './editorial.mjs';
 
 export const CHAPTERS = 10;
-export const WORDS = 2300;
-export const MIN_WORDS = 2200;
-export const MAX_WORDS = 2400;
 export const PROLOGUE_WORDS = 800;
 export const PROLOGUE_MIN = 750;
 export const PROLOGUE_MAX = 850;
-export const BOOK_WORDS = CHAPTERS * WORDS + PROLOGUE_WORDS;
 export const MAX_ADJUSTMENTS = 3;
 export const BLOCKS = SECTIONS_PER_CHAPTER;
-export const BLOCK_WORDS = WORDS / BLOCKS;
+// Límites de transporte y almacenamiento; no son objetivos editoriales.
+export const MAX_SECTION_CHARS = 60000;
+export const MAX_CHAPTER_CHARS = 400000;
 export const DEFAULT_MODEL = 'openai/gpt-5.4-mini';
 export const STORAGE_KEY = 'arje.escritor.v1';
 
@@ -20,8 +18,8 @@ export function wordMatches(text = '') {
   return [...String(text).matchAll(/[\p{L}\p{N}]+(?:[’'\-][\p{L}\p{N}]+)*/gu)];
 }
 export function countWords(text = '') { return wordMatches(text).length; }
-export function acceptableChapterWords(count) { return count >= MIN_WORDS && count <= MAX_WORDS; }
 export function acceptablePrologueWords(count) { return count >= PROLOGUE_MIN && count <= PROLOGUE_MAX; }
+export function hasChapterContent(text = '') { return chapterBlocks(text).some(block => block.type === 'paragraph' && /[\p{L}\p{N}]/u.test(block.text)); }
 
 export function cleanText(text = '') {
   return String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
@@ -39,7 +37,7 @@ export function newProject(manual = '') {
   return {
     schemaVersion: 1, id: globalThis.crypto.randomUUID(),
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    title: '', subtitle: '', description: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 4, lengthPolicyVersion: 2,
+    title: '', subtitle: '', description: '', author: '', tocText: '', model: DEFAULT_MODEL, modelDefaultsVersion: 4, lengthPolicyVersion: 3,
     genre: 'Ensayo humanístico', audience: 'Público general interesado en el tema',
     variety: 'Español general, con sensibilidad al uso de Guatemala', treatment: 'Nosotros inclusivo',
     instructions: '', sources: '', opening: '', manual, manualName: BUNDLED_MANUAL_NAME,
@@ -69,7 +67,7 @@ export function initializeChapters(project) {
 }
 
 export function isComplete(chapter) {
-  return !chapter.skipped && chapter.stage === 'complete' && acceptableChapterWords(countWords(chapter.text)) && sectionCount(chapter.text) <= MAX_SECTIONS;
+  return !chapter.skipped && chapter.stage === 'complete' && hasChapterContent(chapter.text) && Boolean(chapter.memory?.trim()) && sectionCount(chapter.text) <= MAX_SECTIONS;
 }
 export function totalWords(project) { return project.chapters.reduce((sum, c) => sum + countWords(c.text), 0); }
 export function completeCount(project) { return project.chapters.filter(isComplete).length; }
@@ -89,7 +87,7 @@ export function draftText(chapter) { return chapter.blocks.map(b => b.reviewed ?
 
 // Una operación solo sustituye una cola completa. Nunca se corta prosa para
 // forzar la extensión ni se rellenan palabras por medios mecánicos.
-export function adjustmentWindow(text, target = WORDS, { kdp = false } = {}) {
+export function adjustmentWindow(text, target = PROLOGUE_WORDS, { kdp = false } = {}) {
   text = cleanText(text);
   const current = countWords(text);
   const delta = target - current;
@@ -154,17 +152,6 @@ export function editorialFlags(text, { kdp = false, finished = false } = {}) {
     if (finished) {
       const unbalanced = paragraphs.filter(block => { const n = countWords(block.text); return n < 60 || (n > 110 && n <= 140); }).length;
       if (unbalanced) flags.push(`KDP: ${unbalanced} párrafo(s) están fuera del intervalo orientativo de 60 a 110 palabras.`);
-      let distance = 0, headings = 0, irregular = false;
-      for (const block of blocks) {
-        if (block.type === 'heading') {
-          if (!(headings === 0 && distance === 0) && (distance < 500 || distance > 650)) irregular = true;
-          headings++;
-          distance = countWords(block.text);
-        } else distance += countWords(block.text);
-      }
-      if ((!headings && distance > 650) || (headings && (irregular || distance > 650))) {
-        flags.push('KDP: revise los subtítulos ###; deben separar tramos de 500 a 650 palabras.');
-      }
     }
   }
   return flags;
@@ -202,17 +189,16 @@ export function importProject(raw) {
   p.chapters = raw.chapters.map((c, i) => {
     if (!c || c.index !== i || !['draft', 'review', 'adjust', 'remember', 'complete'].includes(c.stage)) throw new Error('Estado de capítulo inválido.');
     if (!Array.isArray(c.blocks) || c.blocks.length > MAX_SECTIONS) throw new Error('Secciones de capítulo inválidas.');
-    const blocks = c.blocks.map(b => ({ draft: string(b.draft, 24000, 'borrador'),
-      ...(typeof b.reviewed === 'string' ? { reviewed: string(b.reviewed, 24000, 'revisión') } : {}) }));
-    const text = string(c.text, 80000, 'capítulo');
+    const blocks = c.blocks.map(b => ({ draft: string(b.draft, MAX_SECTION_CHARS, 'borrador'),
+      ...(typeof b.reviewed === 'string' ? { reviewed: string(b.reviewed, MAX_SECTION_CHARS, 'revisión') } : {}) }));
+    const text = string(c.text, MAX_CHAPTER_CHARS, 'capítulo');
     const memory = string(c.memory, 3000, 'memoria');
     if (!Number.isInteger(c.reviewIndex) || c.reviewIndex < 0 || c.reviewIndex > blocks.length) throw new Error('Índice de revisión inválido.');
-    const legacyLength = raw.lengthPolicyVersion !== 2 && c.stage === 'complete' && countWords(text) === 2500;
-    if (c.stage === 'complete' && ((!acceptableChapterWords(countWords(text)) && !legacyLength) || !memory.trim())) throw new Error('Un capítulo completo debe tener entre 2200 y 2400 palabras y una memoria de continuidad.');
+    if (c.stage === 'complete' && (!hasChapterContent(text) || !memory.trim())) throw new Error('Un capítulo completo debe tener contenido y una memoria de continuidad.');
     if (c.stage === 'complete' && sectionCount(text) > MAX_SECTIONS) throw new Error('Un capítulo completo no puede superar cinco secciones internas.');
-    return { index: i, title: string(c.title, 240, 'título de capítulo'), description: string(raw.chapterDescriptions ? p.chapterDescriptions[i] : c.description ?? '', 1500, 'descripción de capítulo'), stage: legacyLength ? 'adjust' : c.stage, blocks,
-      reviewIndex: c.reviewIndex, text, memory: legacyLength ? '' : memory, adjustmentAttempts: 0, edited: c.edited === true, skipped: c.skipped === true,
-      pendingExpansion: string(c.pendingExpansion ?? '', 24000, 'ampliación pendiente') };
+    return { index: i, title: string(c.title, 240, 'título de capítulo'), description: string(raw.chapterDescriptions ? p.chapterDescriptions[i] : c.description ?? '', 1500, 'descripción de capítulo'), stage: c.stage, blocks,
+      reviewIndex: c.reviewIndex, text, memory, adjustmentAttempts: 0, edited: c.edited === true, skipped: c.skipped === true,
+      pendingExpansion: string(c.pendingExpansion ?? '', MAX_SECTION_CHARS, 'ampliación pendiente') };
   });
   if (raw.prologue !== undefined) {
     if (!raw.prologue || !['pending', 'adjust', 'complete'].includes(raw.prologue.stage)) throw new Error('Estado de prólogo inválido.');

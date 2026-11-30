@@ -15,7 +15,12 @@ export function isKdpNonfiction(genre) {
 }
 export function isKdpEnabled(project) { return project.applyKdp !== false && isKdpNonfiction(project.genre); }
 export function generationManual(manual, enabled) {
-  if (enabled) return manual.toLocaleUpperCase('es').includes(KDP_MARKER) ? manual : `${manual}\n\n${KDP_STYLE_SECTION}`;
+  if (enabled) {
+    const text = manual.toLocaleUpperCase('es').includes(KDP_MARKER) ? manual : `${manual}\n\n${KDP_STYLE_SECTION}`;
+    // La edición actual organiza los subtítulos por contenido y conserva el
+    // manual original en el proyecto, sin imponer un tope indirecto al capítulo.
+    return text.replace(/cada 500 a 650 palabras\./giu, 'cuando cambie el tema, según la progresión del contenido y con un máximo de cinco secciones por capítulo.');
+  }
   const lines = []; let omit = false;
   for (const line of manual.split('\n')) {
     if (/^##\s/u.test(line)) omit = line.toLocaleUpperCase('es').includes(KDP_MARKER);
