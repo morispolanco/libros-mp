@@ -1,11 +1,15 @@
 import { isBatchModel, validBatchId } from './models.mjs';
 
-export async function batchFingerprint(payload) {
+export async function batchFingerprint(payload, {legacyOutline = false} = {}) {
   const context = {...payload.project};
   // Las descripciones generadas en capítulos posteriores no invalidan un
   // lote de un capítulo que el usuario dejó pendiente para retomarlo después.
   if (Number.isInteger(payload.detail?.chapterIndex)) context.chapterDescriptions = context.chapterDescriptions?.slice(0,payload.detail.chapterIndex+1);
-  const bytes = new TextEncoder().encode(JSON.stringify({...payload,project:context}));
+  const normalized = {...payload,project:context};
+  if (legacyOutline) {
+    normalized.detail = {...payload.detail}; delete normalized.detail.sectionPlan;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(normalized));
   const hash = await crypto.subtle.digest('SHA-256',bytes);
   return [...new Uint8Array(hash)].map(n => n.toString(16).padStart(2,'0')).join('');
 }
@@ -28,6 +32,10 @@ export async function batchCompletion(payload,{project,apiKey,signal,onChange=()
   };
   signal?.throwIfAborted();
   let job = project.batchJobs.find(j => j.fingerprint === fingerprint);
+  if (!job && payload.detail?.sectionPlan !== undefined && project.batchJobs.length) {
+    const legacy = await batchFingerprint(payload,{legacyOutline:true});
+    job = project.batchJobs.find(j => j.fingerprint === legacy);
+  }
   if (!job) {
     if (project.batchJobs.length >= 64) throw new Error('Hay demasiadas referencias de lotes guardadas. Revise o descarte las que ya no necesite.');
     job = {fingerprint,id:'',requestId:`arje-${crypto.randomUUID()}`,model:payload.project.model,action:payload.action,
@@ -60,11 +68,11 @@ export async function batchCompletion(payload,{project,apiKey,signal,onChange=()
     }
     if (data.usage && !job.usageRecorded) {job.usageRecorded=true;onUsage(data.usage);await save();}
     if (data.error) {
-      if (data.terminal) {acknowledgeBatch(project,fingerprint);await save();}
+      if (data.terminal) {acknowledgeBatch(project,job.fingerprint);await save();}
       throw new Error(data.error);
     }
     if (data.status === 'completed' && typeof data.text === 'string' && data.text.trim()) {
-      signal?.throwIfAborted();onReady(fingerprint);return data.text;
+      signal?.throwIfAborted();onReady(job.fingerprint);return data.text;
     }
     onState({id:job.id,status:data.status,poll:poll+1});
     if (poll+1<maxPolls) await new Promise((resolve,reject) => {

@@ -1,6 +1,8 @@
-import { BLOCKS, PROLOGUE_WORDS, MAX_ADJUSTMENTS, MAX_SECTION_CHARS, countWords, cleanText, initializeChapters, draftText,
+import { PROLOGUE_WORDS, MAX_ADJUSTMENTS, MAX_SECTION_CHARS, MAX_CHAPTER_CHARS, countWords, cleanText, initializeChapters, draftText,
   isComplete, isBookComplete, hasChapterContent, acceptablePrologueWords, adjustmentWindow, joinReplacement, parseToc } from './domain.mjs';
-import { chapterBlocks, sectionCount, MAX_SECTIONS } from './editorial.mjs';
+import { chapterBlocks } from './editorial.mjs';
+import { parseSectionPlan, preserveWrittenSections, existingSectionPlan, sectionTitle, MAX_OUTLINE_CHARS } from './outline.mjs';
+import { batchFingerprint } from './batch.mjs';
 
 function cancelled(signal) { signal?.throwIfAborted(); }
 function acceptText(text, max = 80000) {
@@ -33,7 +35,7 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
     status({ action, label, chapterIndex: detail.chapterIndex ?? null });
     const text = await complete({ action, project: requestProject(project), detail }, signal);
     cancelled(signal);
-    return acceptText(text, action === 'plan' ? 16000 : action === 'remember' ? 3000 : ['prologue', 'prologue_adjust', 'bibliography'].includes(action) ? 24000 : MAX_SECTION_CHARS);
+    return acceptText(text, action === 'plan' ? 16000 : action === 'outline' ? MAX_OUTLINE_CHARS : action === 'remember' ? 3000 : ['prologue', 'prologue_adjust', 'bibliography'].includes(action) ? 24000 : MAX_SECTION_CHARS);
   };
   if (!project.plan) {
     project.plan = await call('plan', {}, 'Preparando el plan editorial');
@@ -44,23 +46,47 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
     if (chapter.skipped) continue;
     if (isComplete(chapter)) continue;
     const memories = project.chapters.slice(0, chapter.index).map(c => `Capítulo ${c.index + 1}, ${c.title}: ${c.memory || 'Pendiente de terminar; no des por demostradas sus conclusiones.'}`).join('\n\n');
-    const detail = () => ({ chapterIndex: chapter.index, chapterText: chapter.text, memories });
+    chapter.sectionPlan ??= [];
+    if (!chapter.sectionPlan.length && !['outline','draft'].includes(chapter.stage)) chapter.sectionPlan = existingSectionPlan(chapter);
+    const detail = () => ({ chapterIndex: chapter.index, chapterText: chapter.text, memories, sectionPlan: chapter.sectionPlan });
+    // Recuperar primero una sección ya enviada con la versión anterior. El
+    // esquema nuevo debe decidir lo que falta a partir de ese texto real.
+    if (['outline','draft'].includes(chapter.stage) && !chapter.sectionPlan.length && project.batchJobs?.some(job =>
+      job.model === project.model && job.action === 'draft' && job.chapterIndex === chapter.index && job.blockIndex === chapter.blocks.length)) {
+      const oldDetail = {chapterIndex:chapter.index,chapterText:chapter.text,memories,blockIndex:chapter.blocks.length};
+      const fingerprint = await batchFingerprint({action:'draft',project:requestProject(project),detail:oldDetail});
+      if (project.batchJobs.some(job => job.fingerprint === fingerprint)) {
+        const draft = acceptSection(await call('draft',oldDetail,`Capítulo ${chapter.index + 1} · recuperando la sección ya enviada`));
+        const candidate = [draftText(chapter),draft].filter(Boolean).join('\n\n');
+        if (candidate.length > MAX_CHAPTER_CHARS) throw new Error('La sección pendiente supera el tamaño técnico de una operación. Se conserva el avance.');
+        chapter.blocks.push({draft});chapter.text=candidate;chapter.stage='draft';await checkpoint();
+      }
+    }
+    if (['outline','draft'].includes(chapter.stage) && !chapter.sectionPlan.length) {
+      const plan = parseSectionPlan(await call('outline', detail(), `Capítulo ${chapter.index + 1} · definiendo sus secciones según el contenido`));
+      preserveWrittenSections(plan, chapter.blocks);
+      chapter.sectionPlan = plan; chapter.stage = 'draft'; await checkpoint();
+    }
+    if (chapter.stage === 'outline') { chapter.stage = 'draft'; await checkpoint(); }
     const reviewPending = async () => {
       if (!project.editorialReview) return;
       while (chapter.reviewIndex < chapter.blocks.length) {
         const block = chapter.blocks[chapter.reviewIndex];
         const revised = acceptSection(await call('review', { ...detail(), block: block.draft, blockIndex: chapter.reviewIndex },
-          `Capítulo ${chapter.index + 1} · revisando la sección ${chapter.reviewIndex + 1} de ${BLOCKS}`));
-        block.reviewed = revised; chapter.reviewIndex++; chapter.text = draftText(chapter);
+          `Capítulo ${chapter.index + 1} · revisando la sección ${chapter.reviewIndex + 1} de ${chapter.sectionPlan.length}`));
+        const candidate = chapter.blocks.map((entry,i)=> i === chapter.reviewIndex ? revised : entry.reviewed ?? entry.draft).join('\n\n');
+        if (candidate.length > MAX_CHAPTER_CHARS) throw new Error('El capítulo supera el tamaño técnico de una operación. Se conserva el texto aceptado; puede editarlo o pasar al siguiente.');
+        block.reviewed = revised; chapter.reviewIndex++; chapter.text = candidate;
         await checkpoint();
       }
     };
     if (chapter.stage === 'complete') chapter.stage = 'adjust';
     if (chapter.stage === 'draft') {
-      while (chapter.blocks.length < BLOCKS) {
+      while (chapter.blocks.length < chapter.sectionPlan.length) {
         await reviewPending();
         const blockIndex = chapter.blocks.length;
-        const draft = acceptSection(await call('draft', { ...detail(), blockIndex }, `Capítulo ${chapter.index + 1} · redactando sección ${blockIndex + 1} de ${BLOCKS}`));
+        const draft = acceptSection(await call('draft', { ...detail(), blockIndex }, `Capítulo ${chapter.index + 1} · redactando sección ${blockIndex + 1} de ${chapter.sectionPlan.length}`));
+        if ([draftText(chapter),draft].filter(Boolean).join('\n\n').length > MAX_CHAPTER_CHARS) throw new Error('El capítulo supera el tamaño técnico de una operación. Se conserva el texto aceptado; puede editarlo o pasar al siguiente.');
         chapter.blocks.push({ draft }); chapter.text = draftText(chapter);
         await checkpoint();
         await reviewPending();
@@ -72,20 +98,20 @@ export async function runBook(project, { complete, checkpoint = () => {}, status
       chapter.stage = 'adjust'; await checkpoint();
     }
     if (chapter.stage === 'adjust') {
-      // Recuperar una quinta sección ya aceptada por una versión anterior.
+      // Recuperar una sección ya recibida por una versión anterior.
       // No se generan ampliaciones ni recortes basados en el número de palabras.
       if (chapter.pendingExpansion) {
-        const revised = acceptSection(project.editorialReview ? await call('review', { ...detail(), block: chapter.pendingExpansion, blockIndex: MAX_SECTIONS - 1 },
+        const plan = [...chapter.sectionPlan,{title:sectionTitle(chapter.pendingExpansion,'Sección pendiente'),purpose:''}];
+        const revised = acceptSection(project.editorialReview ? await call('review', { ...detail(), sectionPlan:plan, block: chapter.pendingExpansion, blockIndex: plan.length - 1 },
           `Capítulo ${chapter.index + 1} · recuperando la sección pendiente`) : chapter.pendingExpansion);
         const candidate = `${chapter.text}\n\n${revised}`.trim();
-        if (sectionCount(candidate) > MAX_SECTIONS) throw new Error('La sección pendiente superaría el máximo de cinco. Edite el capítulo antes de continuar.');
-        chapter.text = candidate; chapter.pendingExpansion = ''; await checkpoint();
+        if (candidate.length > MAX_CHAPTER_CHARS) throw new Error('La sección pendiente supera el tamaño técnico de una operación. Se conserva el texto; puede editarlo o pasar al siguiente.');
+        chapter.text = candidate; chapter.sectionPlan = plan; chapter.pendingExpansion = ''; await checkpoint();
       }
       chapter.stage = 'remember'; await checkpoint();
     }
     if (chapter.stage === 'remember') {
       if (!hasChapterContent(chapter.text)) throw new Error('El capítulo necesita contenido antes de guardar su continuidad. Puede editarlo o pasar al siguiente capítulo.');
-      if (sectionCount(chapter.text) > MAX_SECTIONS) throw new Error('El capítulo supera cinco secciones internas. Edite su estructura antes de continuar.');
       chapter.memory = await call('remember', detail(), `Capítulo ${chapter.index + 1} · guardando continuidad`);
       if (!chapter.description) {
         const firstParagraph = chapter.memory.split(/\n\s*\n/)[0].trim();

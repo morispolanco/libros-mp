@@ -224,6 +224,7 @@ test('un libro completo por lotes acepta cada operación antes de enviar la sigu
     }
     const d=remote.get(data.id);let text;
     if(d.action==='plan')text='Plan editorial de los diez capítulos.';
+    else if(d.action==='outline')text=JSON.stringify({sections:Array.from({length:4},(_,i)=>({title:`Pregunta ${i+1}`,purpose:'Aportación prevista.'}))});
     else if(d.action==='draft')text=section(d.detail.blockIndex);
     else if(d.action==='review')text=d.detail.block;
     else if(d.action==='prologue')text=words(800);
@@ -233,6 +234,6 @@ test('un libro completo por lotes acepta cada operación antes de enviar la sigu
   };
   await runBook(p,{complete:d=>batchCompletion(d,options(p,fetcher,{onReady:f=>{ready=f;},onUsage:()=>{usage++;}})),
     checkpoint:()=>{if(ready){acknowledgeBatch(p,ready);ready=null;}assert.doesNotThrow(()=>projectJSON(p));}});
-  assert.equal(submits,93);assert.equal(usage,93);assert.equal(p.batchJobs.length,0);assert.equal(isBookComplete(p),true);
+  assert.equal(submits,103);assert.equal(usage,103);assert.equal(p.batchJobs.length,0);assert.equal(isBookComplete(p),true);
   assert.ok(p.chapters.every(c=>countWords(c.text)===320));assert.equal(countWords(p.prologue.text),800);
 });

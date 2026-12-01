@@ -4,6 +4,7 @@ import { runBook } from './engine.mjs';
 import { streamCompletion } from './transport.mjs';
 import { batchCompletion, acknowledgeBatch } from './batch.mjs';
 import { isBatchModel, baseModel, validBatchId } from './models.mjs';
+import { existingSectionPlan } from './outline.mjs';
 import { slug, plainBook, createDocx, downloadFile } from './exports.mjs';
 import { BUNDLED_MANUAL_NAME, chapterBlocks, isKdpEnabled, sectionCount, refreshBundledManual } from './editorial.mjs';
 
@@ -18,7 +19,7 @@ let currentChapterIndex = null, pendingSkipIndex = null;
 let toastTimer, persistTimer, liveFrame, storageFailed = false, checking = false;
 const number = n => n >= 10000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : String(n);
 const locked = () => project.chapters.length > 0 || Boolean(project.plan);
-const stageNames = { draft: 'Borrador en curso', review: 'Revisión de estilo', adjust: 'Preparando la continuidad',
+const stageNames = { outline: 'Esquema de secciones', draft: 'Borrador en curso', review: 'Revisión de estilo', adjust: 'Preparando la continuidad',
   remember: 'Pendiente de memoria de continuidad', complete: 'Capítulo completo' };
 
 function toast(message, error = false) {
@@ -147,7 +148,7 @@ function renderReader() {
   $('reader-count').textContent = `${number(countWords(editing ? $('chapter-editor').value : c.text))} palabras`;
   $('reader-count').classList.toggle('valid', isComplete(c));
   $('reader-stage').textContent = (c.skipped ? 'Pendiente de retomar · ' : '') + stageNames[c.stage] + (c.edited ? ' · con edición manual' : '');
-  $('reader-sections').textContent = `${sectionCount(c.text)} secciones internas · máximo 5`;
+  $('reader-sections').textContent = `${sectionCount(c.text)} secciones escritas${c.sectionPlan?.length && ['outline','draft','review'].includes(c.stage) ? ` · ${c.sectionPlan.length} decididas por la IA` : ''}`;
   $('edit-chapter').hidden = editing; $('edit-chapter').disabled = running || !c.text;
   $('save-chapter').hidden = !editing; $('cancel-edit').hidden = !editing;
   $('skip-chapter').hidden = running || isComplete(c) || c.skipped;
@@ -198,7 +199,7 @@ function renderBatches() {
   $('batch-jobs-panel').hidden = !project.batchJobs.length;
   $('batch-jobs-count').textContent = `(${project.batchJobs.length})`;
   const previous = $('batch-job-select').value;
-  const labels = {plan:'Plan editorial',draft:'Redacción',review:'Revisión',remember:'Continuidad',prologue:'Prólogo',prologue_adjust:'Ajuste del prólogo',bibliography:'Fuentes consultadas'};
+  const labels = {plan:'Plan editorial',outline:'Esquema de secciones',draft:'Redacción',review:'Revisión',remember:'Continuidad',prologue:'Prólogo',prologue_adjust:'Ajuste del prólogo',bibliography:'Fuentes consultadas'};
   $('batch-job-select').replaceChildren(...project.batchJobs.map(job => {
     const option = document.createElement('option');option.value=job.fingerprint;
     option.textContent = `${labels[job.action]}${job.chapterIndex !== null ? ` · capítulo ${job.chapterIndex+1}` : ''}${job.blockIndex !== null ? ` · sección ${job.blockIndex+1}` : ''}`;
@@ -232,7 +233,7 @@ function connectionValues() {
 function updateModelInfo() {
   const model = $('model-select').value;
   $('model-info').textContent = model.endsWith(':free')
-    ? 'Modelo gratuito sujeto a las cuotas de su cuenta. Un libro con revisión requiere al menos 92 solicitudes; puede pausar y reanudar.'
+    ? 'Modelo gratuito sujeto a las cuotas de su cuenta. La cantidad de solicitudes depende de las secciones que decida la IA; puede pausar y reanudar.'
     : isBatchModel(model) ? 'Procesamiento por lotes, sin transmisión en directo. Cada operación puede tardar hasta 24 horas. Se guarda el identificador para pausar y reanudar sin volver a enviarla.'
     : model === 'custom' ? 'Use un modelo que genere texto. Los modelos Embed y Rerank no redactan libros.'
       : `${$('model-select').selectedOptions[0].textContent} utiliza el saldo de su cuenta de OpenRouter.`;
@@ -276,7 +277,7 @@ function passChapter(index) {
   if (running) { pendingSkipIndex = index; controller.abort(); return; }
   if (editing && selectedChapter === index && $('chapter-editor').value.trim()) {
     const c = project.chapters[index]; c.text = $('chapter-editor').value.trim();
-    c.stage = 'remember'; c.memory = ''; c.edited = true;
+    c.stage = 'remember'; c.memory = ''; c.edited = true; c.pendingExpansion = ''; c.sectionPlan = existingSectionPlan(c);
   }
   skipChapter(project, index); editing = false; persist(); renderAll(); startBook(true);
 }
@@ -430,7 +431,7 @@ $('cancel-edit').addEventListener('click', () => { editing = false; renderReader
 $('save-chapter').addEventListener('click', () => {
   const c = project.chapters[selectedChapter], text = $('chapter-editor').value.trim();
   if (!text) return toast('El capítulo no puede quedar vacío.', true);
-  c.text = text; c.stage = 'remember'; c.memory = ''; c.edited = true; c.pendingExpansion = '';
+  c.text = text; c.stage = 'remember'; c.memory = ''; c.edited = true; c.pendingExpansion = ''; c.sectionPlan = existingSectionPlan(c);
   editing = false; persist(); renderAll();
   toast('Edición guardada. Reanude para actualizar la continuidad. Revise también los capítulos posteriores.');
 });

@@ -1,4 +1,5 @@
-import { BUNDLED_MANUAL_NAME, chapterBlocks, SECTIONS_PER_CHAPTER, MAX_SECTIONS, sectionCount } from './editorial.mjs';
+import { BUNDLED_MANUAL_NAME, chapterBlocks } from './editorial.mjs';
+import { normalizeSectionPlan } from './outline.mjs';
 import { isBatchModel, validBatchId, validRequestId } from './models.mjs';
 
 export const CHAPTERS = 10;
@@ -6,7 +7,6 @@ export const PROLOGUE_WORDS = 800;
 export const PROLOGUE_MIN = 750;
 export const PROLOGUE_MAX = 850;
 export const MAX_ADJUSTMENTS = 3;
-export const BLOCKS = SECTIONS_PER_CHAPTER;
 // Límites de transporte y almacenamiento; no son objetivos editoriales.
 export const MAX_SECTION_CHARS = 60000;
 export const MAX_CHAPTER_CHARS = 400000;
@@ -61,14 +61,14 @@ export function initializeChapters(project) {
   if (project.manual.trim().length < 100) throw new Error('Cargue un manual de estilo de al menos 100 caracteres.');
   if (project.title.length > 240) throw new Error('El título no debe superar los 240 caracteres.');
   if (!project.chapters.length) project.chapters = toc.map((title, index) => ({
-    index, title, description: project.chapterDescriptions[index] || '', stage: 'draft', blocks: [], reviewIndex: 0, text: '', memory: '',
+    index, title, description: project.chapterDescriptions[index] || '', stage: 'outline', sectionPlan: [], blocks: [], reviewIndex: 0, text: '', memory: '',
     adjustmentAttempts: 0, edited: false, pendingExpansion: '', skipped: false
   }));
   return project;
 }
 
 export function isComplete(chapter) {
-  return !chapter.skipped && chapter.stage === 'complete' && hasChapterContent(chapter.text) && Boolean(chapter.memory?.trim()) && sectionCount(chapter.text) <= MAX_SECTIONS;
+  return !chapter.skipped && chapter.stage === 'complete' && hasChapterContent(chapter.text) && Boolean(chapter.memory?.trim());
 }
 export function totalWords(project) { return project.chapters.reduce((sum, c) => sum + countWords(c.text), 0); }
 export function completeCount(project) { return project.chapters.filter(isComplete).length; }
@@ -144,7 +144,6 @@ export function editorialFlags(text, { kdp = false, finished = false } = {}) {
     [/\[verificar (?:fuente|dato|cita)[^\]]*\]/iu, 'Hay fuentes o datos pendientes de comprobación.']
   ];
   const flags = rules.filter(([rule]) => rule.test(text)).map(([, message]) => message);
-  if (sectionCount(text) > MAX_SECTIONS) flags.push('El capítulo supera el máximo de cinco secciones internas.');
   if (kdp && text.trim()) {
     const blocks = chapterBlocks(text);
     const paragraphs = blocks.filter(block => block.type === 'paragraph' && !/^(?:[-*•]|\d+[.)])\s/u.test(block.text));
@@ -187,9 +186,9 @@ export function importProject(raw) {
     p.batchJobs = raw.batchJobs.map(job => {
       if (!job || typeof job.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(job.fingerprint) || !validRequestId(job.requestId)
         || (job.id !== '' && !validBatchId(job.id)) || !['submitting','queued','unknown'].includes(job.state)
-        || !['plan','draft','review','remember','prologue','prologue_adjust','bibliography'].includes(job.action)
+        || !['plan','outline','draft','review','remember','prologue','prologue_adjust','bibliography'].includes(job.action)
         || !(job.chapterIndex === null || (Number.isInteger(job.chapterIndex) && job.chapterIndex >= 0 && job.chapterIndex < CHAPTERS))
-        || !(job.blockIndex === null || (Number.isInteger(job.blockIndex) && job.blockIndex >= 0 && job.blockIndex < MAX_SECTIONS))) throw new Error('Referencia de lote inválida.');
+        || !(job.blockIndex === null || (Number.isSafeInteger(job.blockIndex) && job.blockIndex >= 0))) throw new Error('Referencia de lote inválida.');
       const model = string(job.model, 180, 'modelo del lote');
       if (!isBatchModel(model) || !/^[\w.-]+\/[\w.\-:/]+$/u.test(model)) throw new Error('Modelo del lote inválido.');
       const createdAt = string(job.createdAt, 64, 'fecha del lote');
@@ -205,16 +204,15 @@ export function importProject(raw) {
   }
   if (!Array.isArray(raw.chapters) || ![0, CHAPTERS].includes(raw.chapters.length)) throw new Error('El proyecto debe tener cero o diez capítulos.');
   p.chapters = raw.chapters.map((c, i) => {
-    if (!c || c.index !== i || !['draft', 'review', 'adjust', 'remember', 'complete'].includes(c.stage)) throw new Error('Estado de capítulo inválido.');
-    if (!Array.isArray(c.blocks) || c.blocks.length > MAX_SECTIONS) throw new Error('Secciones de capítulo inválidas.');
+    if (!c || c.index !== i || !['outline', 'draft', 'review', 'adjust', 'remember', 'complete'].includes(c.stage)) throw new Error('Estado de capítulo inválido.');
+    if (!Array.isArray(c.blocks)) throw new Error('Secciones de capítulo inválidas.');
     const blocks = c.blocks.map(b => ({ draft: string(b.draft, MAX_SECTION_CHARS, 'borrador'),
       ...(typeof b.reviewed === 'string' ? { reviewed: string(b.reviewed, MAX_SECTION_CHARS, 'revisión') } : {}) }));
     const text = string(c.text, MAX_CHAPTER_CHARS, 'capítulo');
     const memory = string(c.memory, 3000, 'memoria');
     if (!Number.isInteger(c.reviewIndex) || c.reviewIndex < 0 || c.reviewIndex > blocks.length) throw new Error('Índice de revisión inválido.');
     if (c.stage === 'complete' && (!hasChapterContent(text) || !memory.trim())) throw new Error('Un capítulo completo debe tener contenido y una memoria de continuidad.');
-    if (c.stage === 'complete' && sectionCount(text) > MAX_SECTIONS) throw new Error('Un capítulo completo no puede superar cinco secciones internas.');
-    return { index: i, title: string(c.title, 240, 'título de capítulo'), description: string(raw.chapterDescriptions ? p.chapterDescriptions[i] : c.description ?? '', 1500, 'descripción de capítulo'), stage: c.stage, blocks,
+    return { index: i, title: string(c.title, 240, 'título de capítulo'), description: string(raw.chapterDescriptions ? p.chapterDescriptions[i] : c.description ?? '', 1500, 'descripción de capítulo'), stage: c.stage, sectionPlan: normalizeSectionPlan(c.sectionPlan ?? [], {allowEmpty:true}), blocks,
       reviewIndex: c.reviewIndex, text, memory, adjustmentAttempts: 0, edited: c.edited === true, skipped: c.skipped === true,
       pendingExpansion: string(c.pendingExpansion ?? '', MAX_SECTION_CHARS, 'ampliación pendiente') };
   });

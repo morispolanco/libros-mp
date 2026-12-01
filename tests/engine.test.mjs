@@ -17,6 +17,7 @@ function project() {
 async function mock({ action, detail }) {
   if (action === 'prologue') return words(800);
   if (action === 'bibliography') return 'Autor, Nombre. *Obra aportada*. Editorial, 2026.';
+  if (action === 'outline') return JSON.stringify({sections:Array.from({length:4},(_,i)=>({title:`Criterio ${i+1}`,purpose:'Aportación prevista de la sección.'}))});
   if (action === 'plan') return 'Plan editorial para los diez capítulos.';
   if (action === 'draft') return section(575, detail.blockIndex);
   if (action === 'review') return detail.block;
@@ -36,8 +37,8 @@ test('flujo completo: diez capítulos, 23 000 palabras, revisión y continuidad'
   assert.equal(completeCount(p), 10); assert.equal(totalWords(p), 23000);
   assert.ok(p.chapters.every(c => countWords(c.text) === 2300));
   assert.equal(calls.filter(c => c.action === 'review').length, 40);
-  assert.deepEqual(calls.slice(0, 5).map(c => c.action), ['plan', 'draft', 'review', 'draft', 'review']);
-  assert.equal(calls.length, 92); assert.ok(saves > 90);
+  assert.deepEqual(calls.slice(0, 6).map(c => c.action), ['plan', 'outline', 'draft', 'review', 'draft', 'review']);
+  assert.equal(calls.length, 102); assert.ok(saves > 90);
   const second = calls.find(c => c.action === 'draft' && c.detail.chapterIndex === 1);
   assert.ok(second.detail.memories.includes(p.chapters[0].memory));
 });
@@ -128,10 +129,11 @@ test('rechaza una respuesta que entrega varias secciones y conserva las ya acept
   assert.equal(totalWords(p), 23000);
 });
 
-test('no da por terminado un capítulo con una sexta sección introducida al editar', async () => {
+test('conserva y completa un capítulo con seis secciones introducidas al editar', async () => {
   const p = project(); initializeChapters(p); p.plan = 'Plan existente.';
-  p.chapters[0].text = Array.from({ length: 6 }, (_, i) => `### Criterio ${i + 1}`).join('\n\n') + '\n\n' + words(2288);
-  p.chapters[0].stage = 'remember'; let requested = false;
-  await assert.rejects(runBook(p, { complete: async data => { requested = true; return mock(data); } }), /cinco secciones/);
-  assert.equal(requested, false); assert.equal(completeCount(p), 0);
+  const text = Array.from({ length: 6 }, (_, i) => `### Criterio ${i + 1}`).join('\n\n') + '\n\n' + words(2288);
+  p.chapters[0].text = text; p.chapters[0].stage = 'remember'; const calls = [];
+  await runBook(p, { complete: async data => { calls.push(data); return mock(data); } });
+  assert.equal(calls[0].action, 'remember'); assert.equal(completeCount(p), 10);
+  assert.equal(p.chapters[0].text, text); assert.equal(p.chapters[0].sectionPlan.length, 6);
 });

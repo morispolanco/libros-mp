@@ -1,5 +1,5 @@
 import { HttpError } from './http.mjs';
-import { MAX_SECTIONS } from '../public/js/editorial.mjs';
+import { normalizeSectionPlan } from '../public/js/outline.mjs';
 import { MAX_SECTION_CHARS, MAX_CHAPTER_CHARS } from '../public/js/domain.mjs';
 
 function text(value, min, max, name) {
@@ -8,7 +8,7 @@ function text(value, min, max, name) {
 }
 export function validatePayload(raw) {
   if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Solicitud inválida.');
-  if (!['plan', 'draft', 'review', 'remember', 'prologue', 'prologue_adjust', 'bibliography'].includes(raw.action)) throw new HttpError(400, 'Operación desconocida.');
+  if (!['plan', 'outline', 'draft', 'review', 'remember', 'prologue', 'prologue_adjust', 'bibliography'].includes(raw.action)) throw new HttpError(400, 'Operación desconocida.');
   const p = raw.project;
   if (!p || typeof p !== 'object') throw new HttpError(400, 'Falta el proyecto.');
   const model = text(p.model, 3, 180, 'modelo');
@@ -30,12 +30,14 @@ export function validatePayload(raw) {
     block: text(d.block ?? '', 0, MAX_SECTION_CHARS, 'bloque'), memories: text(d.memories ?? '', 0, 30000, 'continuidad'),
     prefix: text(d.prefix ?? '', 0, 24000, 'prefijo'), tail: text(d.tail ?? '', 0, 24000, 'cola'),
     mode: d.mode === 'sentence' ? 'sentence' : 'paragraphs' };
+  try { detail.sectionPlan = normalizeSectionPlan(d.sectionPlan ?? [], {allowEmpty:true}); }
+  catch { throw new HttpError(400, 'Esquema de secciones inválido.'); }
   if (!['plan', 'prologue', 'prologue_adjust', 'bibliography'].includes(raw.action)) {
     if (!Number.isInteger(d.chapterIndex) || d.chapterIndex < 0 || d.chapterIndex > 9) throw new HttpError(400, 'Capítulo inválido.');
     detail.chapterIndex = d.chapterIndex;
   }
   if (raw.action === 'draft') {
-    if (!Number.isInteger(d.blockIndex) || d.blockIndex < 0 || d.blockIndex >= MAX_SECTIONS) throw new HttpError(400, 'Sección inválida.');
+    if (!Number.isSafeInteger(d.blockIndex) || d.blockIndex < 0 || (detail.sectionPlan.length && d.blockIndex >= detail.sectionPlan.length)) throw new HttpError(400, 'Sección inválida.');
     detail.blockIndex = d.blockIndex;
   }
   if (raw.action === 'prologue_adjust') {
@@ -44,7 +46,7 @@ export function validatePayload(raw) {
   }
   if (raw.action === 'review' && !detail.block) throw new HttpError(400, 'Falta el bloque para revisar.');
   if (raw.action === 'review' && d.blockIndex !== undefined) {
-    if (!Number.isInteger(d.blockIndex) || d.blockIndex < 0 || d.blockIndex >= MAX_SECTIONS) throw new HttpError(400, 'Sección inválida.');
+    if (!Number.isSafeInteger(d.blockIndex) || d.blockIndex < 0 || (detail.sectionPlan.length && d.blockIndex >= detail.sectionPlan.length)) throw new HttpError(400, 'Sección inválida.');
     detail.blockIndex = d.blockIndex;
   }
   if (['remember'].includes(raw.action) && !detail.chapterText) throw new HttpError(400, 'Falta el capítulo.');

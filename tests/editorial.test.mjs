@@ -37,7 +37,7 @@ test('la opción KDP incluye o retira íntegramente el nuevo apartado sin altera
   const p = project(); p.manual = manual;
   for (const enabled of [true, false]) {
     p.applyKdp = enabled;
-    for (const action of ['plan', 'draft', 'review', 'remember', 'prologue', 'prologue_adjust', 'bibliography']) {
+    for (const action of ['plan', 'outline', 'draft', 'review', 'remember', 'prologue', 'prologue_adjust', 'bibliography']) {
       const input = validatePayload({ action, project: { ...p, toc: p.chapters.map(c => c.title) },
         detail: {chapterIndex:0, blockIndex:0, chapterText:section(1), block:section(1), target:90} });
       const system = buildMessages(input)[0].content;
@@ -82,13 +82,13 @@ test('actualiza la variante anterior v1.5 una sola vez conservando el manuscrito
 
 test('reportaje aplica las pautas de no ficción y mantiene su atribución de fuentes en todas las operaciones', () => {
   const p = project();
-  for (const action of ['plan', 'draft', 'review', 'remember', 'prologue', 'bibliography']) {
+  for (const action of ['plan', 'outline', 'draft', 'review', 'remember', 'prologue', 'bibliography']) {
     const input = validatePayload({ action, project: { ...p, toc: p.chapters.map(c => c.title) },
       detail: { chapterIndex: 0, blockIndex: 0, chapterText: section(1), block: section(1), prefix: 'Texto previo.', tail: 'Cierre.', target: 90 } });
     const messages = buildMessages(input);
     assert.ok(messages[0].content.includes(generationManual(p.manual.trim(), true)));
     assert.match(messages[0].content, /No inventes entrevistas, declaraciones/);
-    assert.match(messages[0].content, /máximo absoluto de 5/);
+    assert.match(messages[0].content, /La IA determina libremente/);
     assert.ok(messages[1].content.includes(p.subtitle));
   }
   assert.equal(isKdpNonfiction('Reportaje periodístico'), true);
@@ -154,10 +154,26 @@ test('Word conserva el subtítulo del libro y convierte ### a Heading3; texto y 
   assert.ok(plainBook(p, true).includes('### Una distinción <precisa>'));
 });
 
-test('un capítulo de seis secciones no se considera completo aunque tenga 2300 palabras', () => {
+test('un capítulo de seis secciones se considera completo y se puede recuperar', () => {
   const p = project(), c = p.chapters[0];
   c.text = Array.from({ length: 6 }, (_, i) => `### Tesis ${i + 1}`).join('\n\n') + '\n\n' + words(2288);
   c.stage = 'complete'; c.memory = 'Continuidad.';
-  assert.equal(countWords(c.text), 2300); assert.equal(isComplete(c), false);
-  assert.throws(() => importProject(p), /cinco secciones/);
+  assert.equal(countWords(c.text), 2300); assert.equal(isComplete(c), true);
+  assert.equal(importProject(p).chapters[0].text, c.text);
+});
+
+test('la revisión distingue el borrador de otra sección idéntica y conserva la memoria de otros capítulos', () => {
+  const p = project();
+  const shared = '### El puente\n\nLa crecida obligó a cerrar el puente.';
+  const ending = '### El desvío\n\nEl tráfico se trasladó a la carretera vecinal.';
+  const detail = {chapterIndex: 1, blockIndex: 1, block: shared, chapterText: [shared, shared, ending].join('\n\n'),
+    memories: 'El capítulo anterior documentó el costo del desvío.'};
+  for (const applyKdp of [true, false]) {
+    const [system, user] = buildMessages(validatePayload({action: 'review', project: {...p, applyKdp, toc: p.chapters.map(c => c.title)}, detail}));
+    assert.match(system.content, /evita a toda costa las repeticiones innecesarias/);
+    assert.ok(user.content.includes(detail.memories));
+    const context = user.content.split('OTRAS SECCIONES DEL CAPÍTULO (material de contraste):\n')[1].split('\nSECCIÓN QUE DEBES REVISAR:')[0];
+    assert.equal(context, [shared, ending].join('\n\n'));
+    assert.ok(user.content.includes('<bloque>' + shared + '</bloque>'));
+  }
 });

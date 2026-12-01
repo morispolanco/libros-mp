@@ -18,6 +18,7 @@ function project() {
   return p;
 }
 async function mock(data) {
+  if (data.action === 'outline') return JSON.stringify({sections:Array.from({length:4},(_,i)=>({title:`Criterio ${i+1}`,purpose:'Aportación prevista de la sección.'}))});
   if (data.action === 'plan') return 'Un plan para diez capítulos.';
   if (data.action === 'draft') return section(575, data.detail.blockIndex);
   if (data.action === 'review') return data.detail.block;
@@ -71,19 +72,19 @@ test('los capítulos antiguos de 2500 palabras conservan su finalización y su m
   assert.equal(copy.prologue.stage, 'pending');
 });
 
-test('desactivar KDP elimina su sección del mensaje y conserva la voz y el límite de secciones', () => {
+test('desactivar KDP elimina su sección del mensaje y conserva la voz y la estructura libre', () => {
   const p = project(); p.applyKdp = false; p.manual += '\n\n' + KDP_STYLE_SECTION + '\n\n## 7. Norma\nConservar la norma.';
   assert.ok(!generationManual(p.manual, false).includes(KDP_MARKER));
   const messages = buildMessages({ action: 'draft', project: requestProject(p), detail: { chapterIndex: 0, blockIndex: 0, chapterText: '', memories: '' } });
   assert.ok(!messages[0].content.includes(KDP_MARKER)); assert.match(messages[0].content, /Conservar la norma/);
-  assert.match(messages[0].content, /máximo absoluto de 5/);
+  assert.match(messages[0].content, /La IA determina libremente/);
   assert.equal(importProject(JSON.parse(projectJSON(p))).applyKdp, false);
 });
 
 test('plan, redacción y revisión piden extensión por contenido incluso con KDP activado', () => {
   for (const enabled of [true, false]) {
     const p = project(); p.applyKdp = enabled;
-    for (const action of ['plan', 'draft', 'review', 'remember']) {
+    for (const action of ['plan', 'outline', 'draft', 'review', 'remember']) {
       const payload = validatePayload({action, project:requestProject(p), detail:{chapterIndex:0,blockIndex:0,chapterText:section(200, 0),block:section(1500, 0),target:575}});
       const messages = buildMessages(payload);
       assert.match(messages[0].content, /no hay un mínimo, un máximo ni un objetivo editorial de palabras/);

@@ -1,6 +1,4 @@
 export const BUNDLED_MANUAL_NAME = 'Manual de Moris Polanco · v1.5';
-export const SECTIONS_PER_CHAPTER = 4;
-export const MAX_SECTIONS = 5;
 export const KDP_MARKER = 'OPTIMIZACIÓN EDITORIAL PARA NO FICCIÓN EN KINDLE DIRECT PUBLISHING (KDP)';
 export const KDP_LAYOUT_MARKER = 'EDICIÓN Y MAQUETACIÓN DE LIBROS DE NO FICCIÓN PARA KDP';
 export const KDP_STYLE_SECTION = `## 6. ${KDP_MARKER}
@@ -25,7 +23,7 @@ export function generationManual(manual, enabled) {
     const text = manual.split('\n').some(isKdpHeading) ? manual : `${manual}\n\n${KDP_STYLE_SECTION}`;
     // La edición actual organiza los subtítulos por contenido y conserva el
     // manual original en el proyecto, sin imponer un tope indirecto al capítulo.
-    return text.replace(/cada 500 a 650 palabras\./giu, 'cuando cambie el tema, según la progresión del contenido y con un máximo de cinco secciones por capítulo.');
+    return text.replace(/cada 500 a 650 palabras\./giu, 'cuando cambie el tema, según la progresión del contenido; la IA decide cuántas secciones necesita el capítulo.');
   }
   const lines = []; let omit = false;
   for (const line of manual.split('\n')) {
