@@ -26,3 +26,5 @@ dialog{border:1px solid var(--line);border-radius:14px;width:570px;max-width:cal
 .activity-top{flex-wrap:wrap}#skip-active{margin-left:0}.reader-tools>div:not(.reader-meta){flex-wrap:wrap;justify-content:flex-end}.chapter-link.skipped{color:#9b7542}.chapter-link.skipped .chapter-indicator{border-color:#b68c51;border-radius:1px}.plan-card textarea{margin-top:12px;font:15px/1.8 var(--serif)}.plan-card>.helper{margin-top:12px}
 
 .chapter-description{font:italic 14px/1.7 var(--serif);color:var(--muted);margin-top:12px;max-width:650px}.compact-card .checkbox-label{margin-bottom:15px}.chapter-description-input{font-size:12px}
+
+.batch-panel{margin:20px 0}.batch-panel summary{cursor:pointer;font-weight:600}.batch-panel .helper{margin:12px 0;overflow-wrap:anywhere}.batch-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px}

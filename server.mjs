@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve, extname, sep } from 'node:path';
 import generate from './api/generate.js';
 import models from './api/models.js';
+import batch from './api/batch.js';
 
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const config = JSON.parse(await readFile(new URL('./vercel.json', import.meta.url), 'utf8'));
@@ -16,6 +17,7 @@ const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     if (path === '/api/generate') return await generate(req, res);
     if (path === '/api/models') return await models(req, res);
+    if (path === '/api/batch') return await batch(req, res);
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405); return res.end('Método no permitido.'); }
     const file = resolve(root, '.' + decodeURIComponent(path === '/' ? '/index.html' : path));
     if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403); return res.end(); }

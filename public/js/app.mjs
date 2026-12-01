@@ -2,6 +2,8 @@ import { newProject, importProject, projectJSON, STORAGE_KEY, CHAPTERS,
   parseToc, countWords, manuscriptWords, completeCount, isComplete, isBookComplete, acceptablePrologueWords, skipChapter, editorialFlags } from './domain.mjs';
 import { runBook } from './engine.mjs';
 import { streamCompletion } from './transport.mjs';
+import { batchCompletion, acknowledgeBatch } from './batch.mjs';
+import { isBatchModel, baseModel, validBatchId } from './models.mjs';
 import { slug, plainBook, createDocx, downloadFile } from './exports.mjs';
 import { BUNDLED_MANUAL_NAME, chapterBlocks, isKdpEnabled, sectionCount, refreshBundledManual } from './editorial.mjs';
 
@@ -29,9 +31,11 @@ function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); storageFailed = false;
     $('save-status').textContent = 'Guardado en este navegador';
+    return true;
   } catch {
     if (!storageFailed) toast('El navegador no permite guardar el avance. Descargue una copia con «Guardar proyecto» antes de cerrar.', true);
     storageFailed = true; $('save-status').textContent = 'Sin guardar · descargue el proyecto';
+    return false;
   }
 }
 function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(persist, 350); }
@@ -190,7 +194,23 @@ function renderSupplement() {
     ? 'Faltan fuentes o datos bibliográficos. Complete las fuentes consultadas en Proyecto o edite aquí las referencias comprobadas.'
     : 'Sistema Chicago de notas y bibliografía. Compruebe los datos antes de publicar.';
 }
-function renderAll() { renderMeta(); renderReader(); renderSupplement(); }
+function renderBatches() {
+  $('batch-jobs-panel').hidden = !project.batchJobs.length;
+  $('batch-jobs-count').textContent = `(${project.batchJobs.length})`;
+  const previous = $('batch-job-select').value;
+  const labels = {plan:'Plan editorial',draft:'Redacción',review:'Revisión',remember:'Continuidad',prologue:'Prólogo',prologue_adjust:'Ajuste del prólogo',bibliography:'Fuentes consultadas'};
+  $('batch-job-select').replaceChildren(...project.batchJobs.map(job => {
+    const option = document.createElement('option');option.value=job.fingerprint;
+    option.textContent = `${labels[job.action]}${job.chapterIndex !== null ? ` · capítulo ${job.chapterIndex+1}` : ''}${job.blockIndex !== null ? ` · sección ${job.blockIndex+1}` : ''}`;
+    return option;
+  }));
+  if(project.batchJobs.some(job => job.fingerprint === previous)) $('batch-job-select').value=previous;
+  const job = project.batchJobs.find(job => job.fingerprint === $('batch-job-select').value);
+  $('batch-job-reference').textContent = job ? `${job.id || 'Envío sin confirmar'} · operación ${job.requestId}` : '';
+  if(document.activeElement !== $('batch-recovery-id')) $('batch-recovery-id').value=job?.id || '';
+  for(const id of ['batch-job-select','batch-recovery-id','batch-link','batch-forget']) $(id).disabled=running;
+}
+function renderAll() { renderMeta(); renderReader(); renderSupplement(); renderBatches(); }
 
 function openConnection() {
   $('api-key').value = apiKey;
@@ -212,7 +232,8 @@ function connectionValues() {
 function updateModelInfo() {
   const model = $('model-select').value;
   $('model-info').textContent = model.endsWith(':free')
-    ? 'Modelo gratuito sujeto a las cuotas de su cuenta. Un libro con revisión requiere al menos 91 solicitudes; puede pausar y reanudar.'
+    ? 'Modelo gratuito sujeto a las cuotas de su cuenta. Un libro con revisión requiere al menos 92 solicitudes; puede pausar y reanudar.'
+    : isBatchModel(model) ? 'Procesamiento por lotes, sin transmisión en directo. Cada operación puede tardar hasta 24 horas. Se guarda el identificador para pausar y reanudar sin volver a enviarla.'
     : model === 'custom' ? 'Use un modelo que genere texto. Los modelos Embed y Rerank no redactan libros.'
       : `${$('model-select').selectedOptions[0].textContent} utiliza el saldo de su cuenta de OpenRouter.`;
 }
@@ -226,14 +247,16 @@ async function testConnection() {
     showConnectionResult('Comprobando la clave y el catálogo de modelos…');
     const r = await fetch('/api/models', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(25000) });
     const data = await r.json(); if (!r.ok) throw new Error(data.error || 'No se pudo comprobar la conexión.');
-    const found = data.models.find(m => m.id === model);
+    const found = data.models.find(m => m.id === model) ?? (isBatchModel(model) ? data.models.find(m => m.id === baseModel(model)) : null);
     if (!found) throw new Error(`La clave funciona, pero ${model} no figura en el catálogo actual. Revise el identificador; no se ha sustituido el modelo.`);
     validatedKey = key; validatedModel = model;
     const million = price => Number.isFinite(Number(price)) ? `$${(Number(price) * 1e6).toFixed(3)}` : 'sin datos';
-    $('model-info').textContent = `${found.name} · Entrada ${million(found.inputPrice)} / salida ${million(found.outputPrice)} por millón de tokens. Tarifas de catálogo variables.`;
+    const baseOnly = found.id !== model;
+    $('model-info').textContent = baseOnly ? 'El modelo base figura en el catálogo. La disponibilidad y la tarifa de la variante por lotes se confirman al enviarla; no se sustituirá por una solicitud en directo.'
+      : `${found.name} · Entrada ${million(found.inputPrice)} / salida ${million(found.outputPrice)} por millón de tokens. Tarifas de catálogo variables.${isBatchModel(model) ? ' Resultado diferido por lotes.' : ''}`;
     const quota = model.endsWith(':free') && typeof data.freeDaily?.remaining === 'number'
       ? ` Solicitudes gratuitas restantes en la cuota diaria: ${data.freeDaily.remaining}${typeof data.freeDaily.limit === 'number' ? ` de ${data.freeDaily.limit}` : ''}.` : '';
-    showConnectionResult(`Conexión comprobada. Modelo disponible.${quota}${!model.endsWith(':free') && typeof data.remaining === 'number' ? ` Límite restante de la clave: USD ${data.remaining.toFixed(2)}.` : ''}`);
+    showConnectionResult(`Conexión comprobada. ${baseOnly ? 'Modelo base disponible; la modalidad por lotes se confirmará al enviarla.' : 'Modelo disponible.'}${quota}${!model.endsWith(':free') && typeof data.remaining === 'number' ? ` Límite restante de la clave: USD ${data.remaining.toFixed(2)}.` : ''}`);
   } catch (error) { showConnectionResult(error.message, true); }
   finally { checking = false; $('test-connection').disabled = false; }
 }
@@ -259,9 +282,10 @@ function passChapter(index) {
 }
 
 async function executeBook() {
-  let continueNext = false; currentChapterIndex = null;
+  let continueNext = false, resolvedBatchFingerprint = null; currentChapterIndex = null;
   running = true; activityError = false; controller = new AbortController(); editing = false;
-  $('activity-note').textContent = 'Mantenga esta pestaña abierta. Las secciones aceptadas se guardan; la que esté en curso se repetirá si lo interrumpe.';
+  $('activity-note').textContent = isBatchModel(project.model) ? 'Las operaciones por lotes se envían una a una. Su identificador se guarda; pausar o cerrar conserva la consulta pendiente, mientras OpenRouter continúa procesándola.'
+    : 'Mantenga esta pestaña abierta. Las secciones aceptadas se guardan; la que esté en curso se repetirá si lo interrumpe.';
   const onToken = text => {
     liveText = text;
     if (!liveFrame) liveFrame = setTimeout(() => { $('live-text').textContent = liveText; liveFrame = null; }, 120);
@@ -270,15 +294,26 @@ async function executeBook() {
     await runBook(project, {
       signal: controller.signal,
       complete: async (payload, signal) => {
-        liveText = ''; $('live-text').textContent = ''; project.stats.requests++; persist(); renderMeta();
-        return streamCompletion(payload, { apiKey, signal, onToken, onUsage(usage) {
+        liveText = ''; $('live-text').textContent = '';
+        const onUsage = usage => {
           if (Number.isFinite(usage.promptTokens)) project.stats.promptTokens += Math.max(0, usage.promptTokens);
           if (Number.isFinite(usage.completionTokens)) project.stats.completionTokens += Math.max(0, usage.completionTokens);
           if (typeof usage.cost === 'number' && Number.isFinite(usage.cost) && usage.cost >= 0) { project.stats.cost += usage.cost; project.stats.costReports++; }
           persist();
-        } });
+        };
+        if (isBatchModel(payload.project.model)) {
+          const text = await batchCompletion(payload, {project,apiKey,signal,onUsage,
+            onSubmit:()=>{project.stats.requests++;persist();renderMeta();},
+            onChange:()=>{const saved=persist();renderAll();return saved;},
+            onReady:fingerprint=>{resolvedBatchFingerprint=fingerprint;},
+            onState:batch=>{ $('activity-note').textContent=`Lote ${batch.id} en espera de resultado. Puede pausar, cerrar o pasar de capítulo; el lote continúa en OpenRouter y su referencia queda guardada.`; }
+          });
+          onToken(text);return text;
+        }
+        project.stats.requests++;persist();renderMeta();
+        return streamCompletion(payload,{apiKey,signal,onToken,onUsage});
       },
-      checkpoint: () => { persist(); renderAll(); },
+      checkpoint: () => { if(resolvedBatchFingerprint){acknowledgeBatch(project,resolvedBatchFingerprint);resolvedBatchFingerprint=null;} persist(); renderAll(); },
       status: value => { activityLabel = value.label; currentChapterIndex = value.chapterIndex; if (value.chapterIndex !== null) selectedChapter = value.chapterIndex; renderAll(); }
     });
     $('activity-note').textContent = project.bibliography.needsSources ? 'Se conservó el borrador. Faltan fuentes consultadas o datos bibliográficos; puede completarlos en Proyecto o en el apartado de fuentes.' : 'Revise el contenido, las fuentes y las observaciones de estilo antes de publicar. Los capítulos que haya pasado siguen pendientes.';
@@ -287,9 +322,11 @@ async function executeBook() {
     if (controller.signal.aborted) {
       if (pendingSkipIndex !== null) { skipChapter(project, pendingSkipIndex); pendingSkipIndex = null; continueNext = true; }
       activityLabel = continueNext ? 'Borrador conservado. Continuando con el siguiente capítulo…' : 'La escritura está en pausa.';
-      $('activity-note').textContent = 'Se conservaron las secciones terminadas. Al reanudar, se repetirá la operación que estaba en curso.';
+      $('activity-note').textContent = project.batchJobs.length ? 'Las secciones terminadas y las referencias de lotes se conservaron. Al retomar una operación por lotes se consulta su identificador; el procesamiento sigue en OpenRouter.'
+        : 'Se conservaron las secciones terminadas. Al reanudar, se repetirá la operación que estaba en curso.';
     } else {
-      activityError = true; activityLabel = 'La escritura necesita atención.';
+      if(resolvedBatchFingerprint) acknowledgeBatch(project,resolvedBatchFingerprint);
+      activityError = error.name !== 'BatchPendingError'; activityLabel = activityError ? 'La escritura necesita atención.' : 'El lote sigue en proceso.';
       const message = error.name === 'TimeoutError' ? 'La solicitud superó el tiempo de espera. Puede pasar al siguiente capítulo o reintentar después.' : error.message;
       $('activity-note').textContent = message; toast(message, true);
     }
@@ -347,6 +384,21 @@ $('bibliography-editor').addEventListener('input', () => {
 });
 $('connection-open').addEventListener('click', () => { pendingStart = false; openConnection(); });
 $('model-select').addEventListener('change', () => { $('custom-model-field').hidden = $('model-select').value !== 'custom'; updateModelInfo(); });
+$('batch-job-select').addEventListener('change',()=>renderBatches());
+$('batch-link').addEventListener('click',()=>{
+  if(running)return;
+  const job=project.batchJobs.find(j=>j.fingerprint===$('batch-job-select').value);
+  const id=$('batch-recovery-id').value.trim();
+  if(!job || !validBatchId(id))return toast('Escriba un identificador de lote válido de OpenRouter.',true);
+  job.id=id;job.state='queued';persist();renderBatches();toast('Identificador vinculado. Reanude para consultar esta operación.');
+});
+$('batch-forget').addEventListener('click',()=>{
+  if(running)return;
+  const fingerprint=$('batch-job-select').value;
+  if(!project.batchJobs.some(j=>j.fingerprint===fingerprint))return;
+  acknowledgeBatch(project,fingerprint);persist();renderBatches();
+  toast('Referencia descartada. El lote anterior continúa en OpenRouter; reanudar podrá enviar una nueva solicitud.');
+});
 $('test-connection').addEventListener('click', testConnection);
 $('save-connection').addEventListener('click', useConnection);
 $('toggle-key').addEventListener('click', () => {

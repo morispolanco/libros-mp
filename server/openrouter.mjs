@@ -1,5 +1,6 @@
 import { readSSE } from '../public/js/sse.mjs';
 import { HttpError } from './http.mjs';
+import { isBatchModel } from '../public/js/models.mjs';
 
 export const API_BASE = 'https://openrouter.ai/api/v1';
 
@@ -93,17 +94,26 @@ export async function* normalizeCompletion(stream) {
   yield { type: 'done', finishReason };
 }
 
-export async function requestCompletion({ apiKey, model, messages, maxTokens, signal, fetcher = fetch }) {
+export function completionBody({model, messages, maxTokens, stream = true}) {
   const glm53 = /^z-ai\/glm-5\.3(?:[-:/]|$)/i.test(model);
   const nemotron35 = /^nvidia\/nemotron-3\.5-super-vl(?::|$)/i.test(model);
   const gpt54mini = /^openai\/gpt-5\.4-mini(?:[-:/]|$)/i.test(model);
-  // GLM 5.3 Flash siempre razona. Su presupuesto debe cubrir también esos
-  // tokens: no se puede conservar enabled:false de modelos anteriores.
-  const body = { model, messages, max_tokens: glm53 ? Math.max(8192, maxTokens + 4096) : maxTokens,
-    ...(gpt54mini ? {} : { temperature: 0.65 }), stream: true, stream_options: { include_usage: true },
+  const deepseek41 = /^deepseek\/deepseek-v4\.1-flash-1017(?::|$)/i.test(model);
+  const claude55 = /^anthropic\/claude-sonnet-5\.5(?:[-:/]|$)/i.test(model);
+  // GLM y Sonnet mantienen el razonamiento activado. El presupuesto cubre
+  // también esos tokens, incluso al pedir una memoria de continuidad breve.
+  return { model, messages, max_tokens: glm53 || claude55 ? Math.max(8192, maxTokens + 4096) : maxTokens,
+    ...(gpt54mini || claude55 ? {} : { temperature: 0.65 }),
+    ...(stream ? {stream:true, stream_options:{include_usage:true}} : {}),
     ...(gpt54mini ? { reasoning: { effort: 'none', exclude: true } }
-      : glm53 ? { reasoning: { effort: 'low', exclude: true } }
-      : nemotron35 ? { reasoning: { enabled: false, exclude: true } } : {}) };
+      : glm53 || claude55 ? { reasoning: { effort: 'low', exclude: true } }
+      : nemotron35 || deepseek41 ? { reasoning: { enabled: false, exclude: true } } : {}) };
+}
+
+export async function requestCompletion({ apiKey, model, messages, maxTokens, signal, fetcher = fetch }) {
+  if (isBatchModel(model)) throw new HttpError(400, 'Los modelos :batch deben enviarse mediante la API de lotes.');
+  const nemotron35 = /^nvidia\/nemotron-3\.5-super-vl(?::|$)/i.test(model);
+  const body = completionBody({model,messages,maxTokens});
   const send = payload => fetcher(`${API_BASE}/chat/completions`, {
     method: 'POST', signal,
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'Arje - Escritor de libros' },

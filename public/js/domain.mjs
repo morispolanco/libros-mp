@@ -1,4 +1,5 @@
 import { BUNDLED_MANUAL_NAME, chapterBlocks, SECTIONS_PER_CHAPTER, MAX_SECTIONS, sectionCount } from './editorial.mjs';
+import { isBatchModel, validBatchId, validRequestId } from './models.mjs';
 
 export const CHAPTERS = 10;
 export const PROLOGUE_WORDS = 800;
@@ -41,7 +42,7 @@ export function newProject(manual = '') {
     genre: 'Ensayo humanístico', audience: 'Público general interesado en el tema',
     variety: 'Español general, con sensibilidad al uso de Guatemala', treatment: 'Nosotros inclusivo',
     instructions: '', sources: '', opening: '', manual, manualName: BUNDLED_MANUAL_NAME,
-    editorialReview: true, applyKdp: true, plan: '', chapters: [], chapterDescriptions: Array(CHAPTERS).fill(''),
+    editorialReview: true, applyKdp: true, plan: '', chapters: [], chapterDescriptions: Array(CHAPTERS).fill(''), batchJobs: [],
     prologue: { text: '', stage: 'pending' },
     bibliography: { text: '', stage: 'pending', needsSources: false },
     stats: { requests: 0, promptTokens: 0, completionTokens: 0, cost: 0, costReports: 0 }
@@ -181,6 +182,23 @@ export function importProject(raw) {
   if (!/^[\w.-]+\/[\w.\-:/]+$/u.test(p.model)) throw new Error('Identificador de modelo inválido.');
   p.editorialReview = raw.editorialReview !== false;
   p.applyKdp = raw.applyKdp !== false;
+  if (raw.batchJobs !== undefined) {
+    if (!Array.isArray(raw.batchJobs) || raw.batchJobs.length > 64) throw new Error('Referencias de lotes inválidas.');
+    p.batchJobs = raw.batchJobs.map(job => {
+      if (!job || typeof job.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(job.fingerprint) || !validRequestId(job.requestId)
+        || (job.id !== '' && !validBatchId(job.id)) || !['submitting','queued','unknown'].includes(job.state)
+        || !['plan','draft','review','remember','prologue','prologue_adjust','bibliography'].includes(job.action)
+        || !(job.chapterIndex === null || (Number.isInteger(job.chapterIndex) && job.chapterIndex >= 0 && job.chapterIndex < CHAPTERS))
+        || !(job.blockIndex === null || (Number.isInteger(job.blockIndex) && job.blockIndex >= 0 && job.blockIndex < MAX_SECTIONS))) throw new Error('Referencia de lote inválida.');
+      const model = string(job.model, 180, 'modelo del lote');
+      if (!isBatchModel(model) || !/^[\w.-]+\/[\w.\-:/]+$/u.test(model)) throw new Error('Modelo del lote inválido.');
+      const createdAt = string(job.createdAt, 64, 'fecha del lote');
+      if (!Number.isFinite(Date.parse(createdAt))) throw new Error('Fecha del lote inválida.');
+      return {fingerprint:job.fingerprint,id:job.id,requestId:job.requestId,model,action:job.action,
+        chapterIndex:job.chapterIndex,blockIndex:job.blockIndex,createdAt,state:job.state,usageRecorded:job.usageRecorded === true};
+    });
+    if (new Set(p.batchJobs.map(job => job.fingerprint)).size !== p.batchJobs.length) throw new Error('Referencias de lotes duplicadas.');
+  }
   if (raw.chapterDescriptions !== undefined) {
     if (!Array.isArray(raw.chapterDescriptions) || raw.chapterDescriptions.length !== CHAPTERS) throw new Error('Descripciones de capítulos inválidas.');
     p.chapterDescriptions = raw.chapterDescriptions.map(value => string(value, 1500, 'descripción de capítulo'));

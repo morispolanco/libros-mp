@@ -2,7 +2,7 @@
 
 Aplicación web en español que desarrolla un libro a partir del título y una tabla de contenidos de diez capítulos. Incluye subtítulo y descripción del libro, descripciones breves de los capítulos, prólogo y fuentes consultadas. El modelo determina la extensión de cada capítulo según su contenido, sin una cuota de palabras. Sigue el Manual de estilo de Moris Polanco v1.5 integrado, con la opción de aplicar o desactivar sus pautas editoriales KDP.
 
-El modelo predeterminado es **`openai/gpt-5.4-mini`**, mediante OpenRouter. También puede seleccionar NVIDIA Nemotron 3.5 Super VL gratuito, GLM 5.3 Flash u otro identificador de modelo que genere texto.
+El modelo predeterminado es **`openai/gpt-5.4-mini`**, mediante OpenRouter. El selector también incluye **DeepSeek V4.1 Flash 1017** (`deepseek/deepseek-v4.1-flash-1017`) y **Claude Sonnet 5.5 por lotes** (`anthropic/claude-sonnet-5.5:batch`), además de NVIDIA Nemotron 3.5 Super VL gratuito, GLM 5.3 Flash y un campo para otro modelo generativo. Se conserva el identificador elegido en el proyecto; no se cambia de modelo automáticamente.
 
 ## Desplegar en GitHub y Vercel
 
@@ -22,7 +22,7 @@ El modelo predeterminado es **`openai/gpt-5.4-mini`**, mediante OpenRouter. Tamb
 
 4. Pulse **Deploy**. Abra el sitio y seleccione **Conectar OpenRouter** para introducir y comprobar su clave. No necesita variables de entorno ni una clave dentro del repositorio.
 
-La generación se divide en solicitudes independientes. Vercel permite hasta 300 segundos a la función de generación; la aplicación cancela cada solicitud a OpenRouter después de dos minutos. El navegador también aplica un límite de 130 segundos. El libro completo puede tardar más, porque cada sección tiene su propia petición.
+La generación se divide en solicitudes independientes. Vercel permite hasta 300 segundos a la función de generación; la aplicación cancela cada solicitud a OpenRouter después de dos minutos. El navegador también aplica un límite de 130 segundos. El libro completo puede tardar más, porque cada sección tiene su propia petición. La función adicional `api/batch.js` tiene un máximo de 40 segundos y limita cada envío o consulta a 25 segundos: espera el procesamiento en OpenRouter mediante consultas independientes, sin mantener una función Vercel abierta.
 
 ## Ejecutar en un equipo
 
@@ -85,9 +85,9 @@ El lector muestra avisos de expresiones excluidas y datos pendientes. Con KDP ac
 
 ## Guardar, pausar y exportar
 
-- **Pausar** cancela la operación actual. **Reanudar** retoma desde la última sección aceptada; una respuesta cortada no se añade como completa.
-- El avance se guarda en `localStorage`, en ese navegador y dominio. No hay sincronización entre equipos ni generación después de cerrar la pestaña.
-- **Guardar proyecto** descarga un JSON con configuración, manual, plan, capítulos, descripciones, prólogo, bibliografía y avance. **Abrir proyecto** permite retomarlo en otro equipo. La clave queda excluida.
+- **Pausar** detiene la ejecución local. En modo directo cancela la solicitud en curso; en modo por lotes suspende la consulta y conserva el identificador, mientras el lote sigue en OpenRouter. **Reanudar** retoma desde la última sección aceptada o consulta el lote guardado; una respuesta cortada no se añade como completa.
+- El avance se guarda en `localStorage`, en ese navegador y dominio. No hay sincronización entre equipos. Al cerrar se detiene la ejecución de nuevas etapas; los lotes ya enviados continúan procesándose en OpenRouter.
+- **Guardar proyecto** descarga un JSON con configuración, manual, plan, capítulos, descripciones, prólogo, bibliografía, referencias de lotes pendientes y avance. **Abrir proyecto** permite retomarlo en otro equipo. La clave queda excluida.
 - La aplicación avisa si no puede guardar en el navegador. Web Locks evita generaciones simultáneas en pestañas del mismo origen cuando el navegador lo admite.
 - Puede leer y editar capítulos en pausa. Tras editar, reanude para actualizar la memoria; se conserva la extensión de la edición. Revise los capítulos posteriores si cambian sus antecedentes.
 - Descargue el manuscrito en **Word (.docx), Markdown (.md) o texto (.txt)**. Word es un archivo OpenXML auténtico, con portada, índice, prólogo, descripciones, encabezados, saltos de página y bibliografía. Los subtítulos internos usan Heading 3.
@@ -95,7 +95,7 @@ El lector muestra avisos de expresiones excluidas y datos pendientes. Con KDP ac
 
 ## OpenRouter y modelos
 
-`openai/gpt-5.4-mini` utiliza `reasoning.effort: none` y no envía temperatura. Nemotron Super VL usa su configuración propia para desactivar razonamiento. GLM 5.3 Flash mantiene el razonamiento activado, solicita esfuerzo bajo y reserva un mínimo de 8192 tokens para razonamiento y respuesta.
+`openai/gpt-5.4-mini` utiliza `reasoning.effort: none` y no envía temperatura. DeepSeek V4.1 Flash 1017 usa el modo sin razonamiento, conservando el identificador exacto solicitado. Claude Sonnet 5.5 mantiene el razonamiento activado: se solicita esfuerzo bajo, se excluye del texto visible, se omite temperatura y se reserva presupuesto para razonamiento y respuesta. Nemotron Super VL usa su configuración propia para desactivar razonamiento. GLM 5.3 Flash mantiene el razonamiento activado, solicita esfuerzo bajo y reserva un mínimo de 8192 tokens para razonamiento y respuesta.
 
 Si un proveedor rechaza expresamente un parámetro opcional con HTTP 400 antes de generar texto, se permite un solo reintento con los campos básicos, los mismos mensajes y el mismo modelo. No se reintentan automáticamente errores de saldo, contexto ni respuestas que ya empezaron a generarse. Los modelos de embeddings no sirven para redactar libros.
 
@@ -104,6 +104,20 @@ La conexión consulta el catálogo de modelos y comprueba la clave. La clave se 
 El modelo predeterminado es de pago; los cargos corresponden a la cuenta de OpenRouter. La aplicación muestra los tokens y el coste comunicados por el proveedor, que pueden ser parciales si una operación se interrumpe. Un libro con revisión necesita al menos **92 solicitudes sin referencias** o **93 con bibliografía**: un plan, 40 secciones, 40 revisiones, diez memorias, un prólogo y, si corresponde, una bibliografía. Los ajustes del prólogo y los reintentos solicitados por el usuario pueden añadir solicitudes; los capítulos no generan peticiones para cuadrar palabras. El manual también consume tokens de entrada.
 
 Los modelos gratuitos están sujetos a cuotas y disponibilidad. La comprobación de conexión muestra la cuota gratuita restante cuando OpenRouter la comunica. Al agotarse, el avance se conserva para reanudar después.
+
+## Claude Sonnet 5.5 por lotes
+
+La variante `anthropic/claude-sonnet-5.5:batch` utiliza la API asíncrona de OpenRouter. Cada operación puede tardar hasta 24 horas; no ofrece transmisión de texto en directo. Como la redacción es sección por sección y cada revisión depende de la anterior, un libro requiere una secuencia de lotes, y su tiempo total puede ser considerable. DeepSeek y GPT-5.4 mini usan el flujo directo.
+
+- El servidor envía una sola operación a `/api/v1/batches` con `endpoint: /v1/chat/completions` y el identificador base `anthropic/claude-sonnet-5.5`, tal como exige la API. El proyecto conserva la elección `:batch`; nunca se sustituye por una solicitud en directo.
+- Antes de enviar se guarda una referencia local de la operación. Cuando se recibe el identificador de OpenRouter, se guarda en el proyecto y se consulta cada 30 segundos. Las consultas no se cuentan como nuevas generaciones.
+- La consulta se pausa tras veinte intentos, aproximadamente diez minutos. Puede reanudar para consultar el mismo lote, cerrar la pestaña o pasar al siguiente capítulo. Las referencias también se incluyen al descargar el proyecto JSON. Retomar un capítulo conserva su lote aunque se hayan generado descripciones de capítulos posteriores.
+- Solo se incorpora el resultado que corresponde al identificador de operación esperado y confirma una respuesta completa. No se añaden razonamiento interno, respuestas cortadas ni resultados de otras operaciones. El uso comunicado se suma una sola vez. La referencia se retira después de aceptar y guardar el texto.
+- Si se pierde la respuesta al enviar y no se conoce el ID, la aplicación no vuelve a enviar automáticamente. En **Lotes guardados**, vincule el identificador de OpenRouter que corresponda a la operación indicada. La respuesta se comprueba antes de incorporarla.
+- Puede descartar una referencia para solicitar otra operación. Descartar, pausar, cerrar o pasar de capítulo no cancela el lote remoto ni sus posibles cargos. La API documentada no ofrece cancelación de lotes en curso. Consulte los lotes en OpenRouter y use la misma cuenta con la que los envió.
+- Si el catálogo solo muestra el modelo base, la comprobación lo indica y no presenta su precio como tarifa de batch. La disponibilidad de esa modalidad se confirma al enviar; no se hace una generación de pago al pulsar **Comprobar**.
+
+OpenRouter conserva solicitudes y resultados de lotes según sus condiciones de retención; la documentación consultada indica 30 días. La aplicación no elimina esos registros remotos. Referencia: [Batch API Quickstart](https://openrouter.ai/docs/batch-quickstart).
 
 ## Actualizar una instalación
 
@@ -117,10 +131,10 @@ Los proyectos antiguos sin prólogo, bibliografía o descripciones se abren con 
 npm run check
 ```
 
-Comprueba la sintaxis y ejecuta pruebas de API, validación, SSE y NDJSON fragmentado, cancelación, tiempos de espera, compatibilidad de parámetros y errores sin secretos. También cubre libros completos con respuestas simuladas y capítulos de extensiones diferentes, ausencia de ajustes por palabras, pausa, salto y recuperación de capítulos, KDP opcional con ambos formatos del manual, actualización del manual base sin sustituir documentos personalizados, descripciones, importación de versiones anteriores, prólogo, bibliografía y exportación Word.
+Comprueba la sintaxis y ejecuta pruebas de API, validación, SSE y NDJSON fragmentado, cancelación, tiempos de espera, compatibilidad de parámetros y errores sin secretos. También cubre un libro completo por lotes, recuperación de envíos y consultas, prevención de reenvíos inciertos, validación de resultados y referencias sin claves, libros completos con respuestas simuladas y capítulos de extensiones diferentes, ausencia de ajustes por palabras, pausa, salto y recuperación de capítulos, KDP opcional con ambos formatos del manual, actualización del manual base sin sustituir documentos personalizados, descripciones, importación de versiones anteriores, prólogo, bibliografía y exportación Word.
 
 Se amplían los márgenes técnicos de transmisión, edición e importación para conservar capítulos largos y sus copias. Las solicitudes a la API mantienen un presupuesto de tokens y un tiempo de espera finitos; estos límites técnicos no son cuotas editoriales de palabras.
 
 Las pruebas no usan claves reales ni realizan solicitudes de pago. Validan el funcionamiento con servicios simulados; la calidad del texto y la disponibilidad real dependen del modelo y de los materiales.
 
-Documentación: [GPT-5.4 mini en OpenRouter](https://openrouter.ai/openai/gpt-5.4-mini), [streaming](https://openrouter.ai/docs/api/reference/streaming), [límites](https://openrouter.ai/docs/api/reference/limits), [duración de funciones Vercel](https://vercel.com/docs/functions/configuring-functions/duration).
+Documentación: [DeepSeek V4.1 Flash 1017](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017), [Claude Sonnet 5.5 por lotes](https://openrouter.ai/anthropic/claude-sonnet-5.5:batch), [GPT-5.4 mini en OpenRouter](https://openrouter.ai/openai/gpt-5.4-mini), [streaming](https://openrouter.ai/docs/api/reference/streaming), [límites](https://openrouter.ai/docs/api/reference/limits), [duración de funciones Vercel](https://vercel.com/docs/functions/configuring-functions/duration).
